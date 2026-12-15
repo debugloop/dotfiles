@@ -43,6 +43,9 @@
         export HCOM_DIR="$inherited_agent_dir/hcom"
       fi
       mkdir -p "$PI_CODING_AGENT_DIR"
+      if [[ "$PI_CODING_AGENT_DIR" == ${lib.escapeShellArg configDir} ]]; then
+        ${pkgs.python3}/bin/python3 ${./pi/settings.py} "$PI_CODING_AGENT_DIR" "$PI_SHARED_CONFIG_ROOT" "$PI_CONFIG_ROOT" || exit 1
+      fi
       exec ${config.programs.pi-coding-agent.package}/bin/pi "$@"
     '';
     launcher = pkgs.writeShellScriptBin "pi" ''
