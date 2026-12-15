@@ -1,15 +1,9 @@
 {
-  "defaultModel": "gpt-6.1-sol",
+  "defaultModel": "gpt-6.3-astra",
   "defaultProvider": "openai-codex",
   "defaultThinkingLevel": "high",
   "hideThinkingBlock": true,
   "theme": "system",
-  "statusBar": {
-    "badge": {
-      "foreground": "thinkingMax",
-      "background": "#43242b"
-    }
-  },
   "steeringMode": "all",
   "followUpMode": "one-at-a-time",
   "quietStartup": true,
@@ -17,6 +11,7 @@
   "doubleEscapeAction": "tree",
   "treeFilterMode": "default",
   "enabledModels": [
+    "openai-codex/gpt-6.3-astra",
     "openai-codex/gpt-6.2-sol",
     "openai-codex/gpt-6.2-astra",
     "openai-codex/gpt-6.1-terra"
@@ -32,17 +27,37 @@
   "outputPad": 0,
   "autocompleteMaxVisible": 5,
   "transport": "auto",
-  "showCacheMissNotices": true,
   "defaultProjectTrust": "ask",
   "editorPaddingX": 1,
   "terminal": {
     "showTerminalProgress": false,
-    "imageWidthCells": 1000
+    "imageWidthCells": 1000,
+    "clearOnShrink": true
   },
   "showHardwareCursor": true,
-  "lastChangelogVersion": "1.6.0",
+  "fullscreenExitOutput": "transcript",
+  "fullscreenScrollbar": "auto",
+  "images": {
+    "autoResize": false
+  },
+  "markdown": {
+    "mermaid": "off"
+  },
+  "externalEditor": "nvim -S $PI_SHARED_CONFIG_ROOT/prompt-editor.lua",
+  "lastChangelogVersion": "1.8.0",
   "extensionChangelogVersions": {
     "{\"source\":\"./packages/compound-engineering\",\"scope\":\"user\"}": "3.38.1"
   },
-  "externalEditor": "nvim -S $PI_SHARED_CONFIG_ROOT/prompt-editor.lua"
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
+  },
+  "statusBar": {
+    "badge": {
+      "foreground": "thinkingMax",
+      "background": "#43242b"
+    }
+  }
 }

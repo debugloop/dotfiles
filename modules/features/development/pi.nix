@@ -14,11 +14,7 @@
       if hasOverlay
       then cfg.overlayRoot
       else sharedRoot;
-    packages =
-      (import ./_pi-packages.nix {inherit inputs pkgs;})
-      // {
-        sharedAgents = ./pi/optional-extensions/shared-agents;
-      };
+    packages = import ./_pi-packages.nix {inherit inputs pkgs;};
     profileText = ''
       export PI_SHARED_CONFIG_ROOT=${lib.escapeShellArg sharedRoot}
       export PATH=${lib.makeBinPath (with pkgs; [nodejs bash python3 jq perl git coreutils gnugrep gawk mermaid-cli])}:"$PATH"
@@ -79,11 +75,6 @@
         readOnly = true;
         description = "Sets the runtime and source paths for Pi and hcom.";
       };
-      packages = lib.mkOption {
-        type = lib.types.attrs;
-        readOnly = true;
-        description = "Shared Pi packages for optional overlays.";
-      };
       runtime = lib.mkOption {
         type = lib.types.package;
         readOnly = true;
@@ -91,20 +82,13 @@
       };
     };
     config = {
-      dotfiles.pi = {inherit packages profileText runtime;};
+      dotfiles.pi = {inherit profileText runtime;};
       home = {
         packages = [(lib.hiPrio launcher)];
-        activation.piSettingsMigration = lib.hm.dag.entryBetween ["linkGeneration"] ["writeBoundary"] ''
-          settings=${lib.escapeShellArg "${configDir}/settings.json"}
-          if [ -f "$settings" ] && [ ! -L "$settings" ]; then
-            run mv --backup=numbered -T "$settings" "$settings.pre-live-config"
-          fi
-        '';
         file = {
           "${configDir}/shared-config".source = checkoutLink sharedRoot;
-          "${configDir}/settings.json" = {
-            source = checkoutLink "${configRoot}/settings.json";
-            force = true;
+          "${configDir}/extensions/shared-agents" = lib.mkIf hasOverlay {
+            source = ./pi/optional-extensions/shared-agents;
           };
           "${configDir}/AGENTS.md".source = checkoutLink "${configRoot}/AGENTS.md";
           "${configDir}/APPEND_SYSTEM.md".source = checkoutLink "${sharedRoot}/APPEND_SYSTEM.md";

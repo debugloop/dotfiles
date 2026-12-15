@@ -32,6 +32,8 @@ _: {
       # zed
     ];
 
+    services.tailscale.extraSetFlags = ["--operator=${config.mainUser}"];
+
     backup.exclude = [
       "home/${config.mainUser}/scratch"
       "home/${config.mainUser}/downloads"

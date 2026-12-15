@@ -15,13 +15,13 @@ A host can supply an optional overlay with its own settings,
 resources, and launch environment in the same install. Other hosts get the
 general setup from this directory. There is no profile selection at run time.
 
-Settings are a writable file in the checkout that owns them: this directory,
-or the overlay. Shared keybindings live in `_config/keybindings.json`. Stop Pi
-before the first activation. Activation saves the old settings to
-`settings.json.pre-live-config` in the runtime directory before linking the
-checkout file.
+At launch, Pi merges the shared `_config/settings.json` with the overlay's
+`settings.json`. Objects merge recursively. Arrays and scalar values in the
+overlay replace the shared values. Pi writes changes to `~/.pi/agent/settings.json`.
+These edits persist until the merged defaults change. Edit the checkout files
+for permanent changes. Overlays automatically load shared instructions.
 
-An overlay can select shared instructions from `dotfiles.pi.packages`. The supervisor board uses
+The supervisor board uses
 `PI_PRIMARY_REPO` to abbreviate links to a preferred repository. By default
 it displays the repository name for each pull request.
 

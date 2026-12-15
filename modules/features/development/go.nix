@@ -12,7 +12,16 @@ _: {
   }: {
     programs.go = {
       enable = true;
-      package = pkgs.go_1_27;
+      package =
+        if pkgs.stdenv.hostPlatform.system == "x86_64-linux"
+        then
+          pkgs.fetchzip {
+            name = "go-1.27.1-official";
+            url = "https://go.dev/dl/go1.27.1.linux-amd64.tar.gz";
+            hash = "sha256-pehnj+Yg/dLjAcnfYC2ps8WmPCT/CIwe80WcFqVyLOQ=";
+            stripRoot = true;
+          }
+        else pkgs.go_1_27;
     };
 
     home = {
