@@ -5,5 +5,4 @@ _: {
   };
 
   imports = [./_formatting.nix];
-  flake.flakeModules.formatting = import ./_formatting.nix;
 }

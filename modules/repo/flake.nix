@@ -6,6 +6,10 @@
   ];
 
   flake.lib.importTree = import ../../lib/import-tree.nix;
+  flake.flakeModules = {
+    formatting = import ./_formatting.nix;
+    devShell = import ./devshell.nix;
+  };
 
   systems = ["x86_64-linux"];
 
