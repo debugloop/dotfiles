@@ -6,21 +6,7 @@ _: {
     ];
   };
 
-  flake.modules.homeManager.fish = {
-    config,
-    pkgs,
-    ...
-  }: let
-    claudePreview = pkgs.writeText "claude-session-preview.jq" ''
-      select(.message? != null) | .message |
-      "[\(.role)]",
-      (.content | if type == "string" then .
-        elif type == "array" then .[] |
-          if .type == "text" then .text else tojson end
-        else empty end),
-      ""
-    '';
-  in {
+  flake.modules.homeManager.fish = {config, ...}: {
     programs.fish = {
       enable = true;
       interactiveShellInit = ''
@@ -65,42 +51,6 @@ _: {
         d = "dlv --headless -l 'localhost:2345' debug";
       };
       functions = {
-        cr = {
-          description = "Search Claude sessions and resume the selected session";
-          body = ''
-            set -lx CR_PROJECTS "$HOME/.claude/projects"
-            if set -q CLAUDE_CONFIG_DIR; and test -n "$CLAUDE_CONFIG_DIR"
-              set CR_PROJECTS "$CLAUDE_CONFIG_DIR/projects"
-            end
-            if not test -d "$CR_PROJECTS"
-              printf 'cr: No session directory at %s\n' "$CR_PROJECTS" >&2
-              return 1
-            end
-
-            set -l search '${pkgs.ripgrep}/bin/rg --hidden --no-ignore --files-with-matches --ignore-case --fixed-strings --glob "*.jsonl" --glob "!**/subagents/**" --glob "!agent-*.jsonl" -- {q} "$CR_PROJECTS" || true'
-            set -l selected (${pkgs.fzf}/bin/fzf \
-              --with-shell='${pkgs.runtimeShell} -c' \
-              --disabled --no-multi --layout=reverse \
-              --prompt='Session contents> ' \
-              --header='Enter: resume | Esc: cancel | Ctrl-/: toggle preview' \
-              --query=(string join ' ' -- $argv) \
-              --delimiter=/ --with-nth=-2.. \
-              --bind="start:reload($search),change:reload($search)" \
-              --bind='ctrl-/:toggle-preview' \
-              --preview='${pkgs.jq}/bin/jq -r -f ${claudePreview} -- {}' \
-              --preview-window='right,65%,wrap' </dev/null)
-            or return
-            test -n "$selected"; or return
-
-            set -l session_id (path basename -- "$selected" | string replace --regex '\.jsonl$' "")
-            set -l cwd (${pkgs.jq}/bin/jq -nr 'first(inputs | .cwd? | select(type == "string" and length > 0)) // empty' -- "$selected")
-            if test -z "$cwd"; or not test -d "$cwd"
-              printf 'cr: Session directory does not exist: %s\n' "$cwd" >&2
-              return 1
-            end
-            command ${pkgs.coreutils}/bin/env --chdir="$cwd" claude --resume "$session_id"
-          '';
-        };
         fish_title = {
           body = ''
             set -q argv[1]; or set argv fish

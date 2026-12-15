@@ -74,10 +74,6 @@
       url = "github:noctalia-dev/noctalia/v5.4.1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    pi-claude-code = {
-      url = "github:earendil-works/pi-claude-code/d5b5e04c314d3452d357174d16d10dda34daa2d2";
-      flake = false;
-    };
     terranix = {
       url = "github:terranix/terranix";
       inputs = {

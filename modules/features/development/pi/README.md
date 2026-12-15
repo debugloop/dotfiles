@@ -21,8 +21,7 @@ before the first activation. Activation saves the old settings to
 `settings.json.pre-live-config` in the runtime directory before linking the
 checkout file.
 
-An overlay can select the optional shared instructions, Claude web tools and
-Claude Code provider from `dotfiles.pi.packages`. The supervisor board uses
+An overlay can select shared instructions from `dotfiles.pi.packages`. The supervisor board uses
 `PI_PRIMARY_REPO` to abbreviate links to a preferred repository. By default
 it displays the repository name for each pull request.
 

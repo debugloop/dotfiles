@@ -8,7 +8,6 @@ _: {
       amp
       aws
       build_tools
-      claude_code
       gcloud
       kind
       kubernetes
@@ -28,7 +27,6 @@ _: {
       build_tools
       bun
       chromedriver
-      claude_code
       gcloud
       kind
       kubernetes

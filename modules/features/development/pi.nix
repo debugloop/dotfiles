@@ -17,27 +17,14 @@
     packages =
       (import ./_pi-packages.nix {inherit inputs pkgs;})
       // {
-        claudeCode = pkgs.applyPatches {
-          name = "pi-claude-code";
-          src = inputs.pi-claude-code;
-          # TODO: drop once https://github.com/earendil-works/pi-claude-code/pull/76 is merged.
-          patches = [./pi/patches/pi-claude-code-cache-breakpoints.patch];
-        };
         sharedAgents = ./pi/optional-extensions/shared-agents;
-        claudeWeb = ./pi/optional-extensions/claude-web;
       };
     profileText = ''
       export PI_SHARED_CONFIG_ROOT=${lib.escapeShellArg sharedRoot}
       export PATH=${lib.makeBinPath (with pkgs; [nodejs bash python3 jq perl git coreutils gnugrep gawk mermaid-cli])}:"$PATH"
       export PI_CONFIG_ROOT=${lib.escapeShellArg configRoot}
       export PI_CODING_AGENT_DIR=${lib.escapeShellArg configDir}
-      ${
-        if hasOverlay
-        then cfg.overlayProfileText
-        else ''
-          unset PI_CLAUDE_CODE_COMMAND PI_CLAUDE_CODE_CONFIG_DIR PI_CLAUDE_CODE_ALLOW_USAGE_CREDITS
-        ''
-      }
+      ${lib.optionalString hasOverlay cfg.overlayProfileText}
       export HCOM_DIR="$PI_CODING_AGENT_DIR/hcom"
     '';
     runtime = pkgs.writeShellScriptBin "pi" ''

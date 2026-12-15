@@ -42,7 +42,6 @@
           supervisor-board/tests/board.test.mjs pinned-prompt/tests/prompt.test.mjs
         cd ${../features/development/pi/optional-extensions}
         node --test shared-agents/tests/shared-agents.test.mjs
-        node claude-web/tests/claude.mjs
         touch "$out"
       '';
       open-window =

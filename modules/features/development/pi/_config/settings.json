@@ -22,12 +22,7 @@
     "openai-codex/gpt-6.1-terra"
   ],
   "compaction": {
-    "enabled": true,
-    "modelOverrides": {
-      "claude-code/default": {
-        "reserveTokens": 600000
-      }
-    }
+    "enabled": true
   },
   "enableSkillCommands": true,
   "packages": [

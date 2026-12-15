@@ -12,10 +12,8 @@ export interface Limits {
 
 export interface Stats {
   cost: number;
-  overageCost: number;
   cacheHitPercent?: number;
   limits?: Limits;
-  nativeModel?: string;
   workedMs: number;
   toolMs: number;
   typed: number;
@@ -71,28 +69,12 @@ function level(style: Style, percent: number, text: string): string {
   return text;
 }
 
-/** The model slug. Claude Code's "default" alias shows the model that answered last. */
-export function modelLabel(id: string | undefined, nativeModel: string | undefined): string {
-  if (!id) return "no model";
-  return id === "default" && nativeModel ? nativeModel : id;
-}
 
 /** The context size at which Pi compacts, when a per-model reserve lowers it. */
 export function contextCap(window: number, settings: any, provider?: string, id?: string): number {
   const override = settings?.compaction?.modelOverrides?.[`${provider}/${id}`]?.reserveTokens;
   if (typeof override !== "number") return window;
   return Math.max(0, window - (override ?? DEFAULT_RESERVE_TOKENS));
-}
-
-/** Claude Code reports plan limits in a diagnostic on each assistant message. */
-export function claudeLimits(details: any): Limits | undefined {
-  const windows = details?.unifiedWindows;
-  if (!windows || typeof windows !== "object") return undefined;
-  const label: Record<string, string> = { five_hour: "5h", seven_day: "7d" };
-  const out = Object.entries(windows)
-    .filter(([key, w]: [string, any]) => label[key] && typeof w?.utilization === "number")
-    .map(([key, w]: [string, any]) => ({ label: label[key]!, percent: w.utilization * 100 }));
-  return out.length ? { windows: out } : undefined;
 }
 
 /** Codex reports plan limits in a `codex.rate_limits` stream event. */
@@ -136,19 +118,12 @@ export function countFrom(entries: any[], forkedAt?: string): number {
   return own < 0 ? entries.length : own;
 }
 
-/**
- * Totals from `entries[from]` on, like Pi's footer, plus the cost charged while Claude Code used usage
- * credits. Limits and the model come from all entries, because they are states, not totals.
- */
 export function sessionStats(entries: any[], from = 0): Stats {
   let typed = 0;
   let modelMs = 0;
   const tools: Array<[number, number]> = [];
   let cost = 0;
-  let overageCost = 0;
   let cacheHitPercent: number | undefined;
-  let limits: Limits | undefined;
-  let nativeModel: string | undefined;
   entries.forEach((entry, i) => {
     const message = entry.type === "message" ? entry.message : undefined;
     const counted = i >= from;
@@ -165,17 +140,11 @@ export function sessionStats(entries: any[], from = 0): Stats {
     const entryCost = counted ? (usage?.cost?.total ?? 0) : 0;
     cost += entryCost;
     if (message?.role !== "assistant") return;
-    const rate = (message.diagnostics ?? []).find((d: any) => d?.type === "claude-code.rate-limit")?.details;
-    if (rate?.isUsingOverage === true) overageCost += entryCost;
-    const native = (message.diagnostics ?? []).find((d: any) => d?.type === "claude-code.native-assistant.v1")
-      ?.details?.carrier?.message?.model;
-    if (typeof native === "string") nativeModel = native;
-    limits = claudeLimits(rate) ?? (message.provider === "claude-code" ? limits : undefined);
     const prompt = (usage?.input ?? 0) + (usage?.cacheRead ?? 0) + (usage?.cacheWrite ?? 0);
     cacheHitPercent = prompt > 0 && (usage.cacheRead > 0 || usage.cacheWrite > 0) ? (usage.cacheRead / prompt) * 100 : undefined;
   });
   const toolMs = unionMs(tools);
-  return { cost, overageCost, workedMs: modelMs + toolMs, toolMs, typed, ...(cacheHitPercent === undefined ? {} : { cacheHitPercent }), ...(limits ? { limits } : {}), ...(nativeModel ? { nativeModel } : {}) };
+  return { cost, workedMs: modelMs + toolMs, toolMs, typed, ...(cacheHitPercent === undefined ? {} : { cacheHitPercent }) };
 }
 
 function home(path: string): string {
@@ -205,8 +174,7 @@ export function renderBar(style: Style, input: BarInput, width: number, renderBa
     }
   }
   if (stats.cost > 0) {
-    const over = stats.overageCost > 0 ? style.fg("warning", `+${money(stats.overageCost)}`) : "";
-    usage.push(dim(money(stats.cost - stats.overageCost)) + over);
+    usage.push(dim(money(stats.cost)));
   }
   if (stats.typed > 0) usage.push(dim(`${stats.typed}↑`));
   if (stats.cacheHitPercent !== undefined && stats.cacheHitPercent < CACHE_ALERT_PERCENT)
@@ -265,7 +233,7 @@ export default function (pi: ExtensionAPI) {
       const unsubscribe = footerData.onBranchChange(() => tui.requestRender());
       let cacheKey = "";
       let agent: string | undefined;
-      let cached: Stats = { cost: 0, overageCost: 0, workedMs: 0, toolMs: 0, typed: 0 };
+      let cached: Stats = { cost: 0, workedMs: 0, toolMs: 0, typed: 0 };
       return {
         dispose() {
           unsubscribe();
@@ -284,7 +252,6 @@ export default function (pi: ExtensionAPI) {
           }
           const model = ctx.model;
           const stats = model?.provider === "openai-codex" ? { ...cached, limits: codex }
-            : model?.provider === "claude-code" ? cached
             : { ...cached, limits: undefined };
           const settings = pi.getSettings() as any;
           const thinking = pi.getThinkingLevel();
@@ -299,7 +266,7 @@ export default function (pi: ExtensionAPI) {
             contextTokens: usage?.tokens ?? null,
             contextCap: contextCap(usage?.contextWindow ?? model?.contextWindow ?? 0, settings, model?.provider, model?.id),
             stats,
-            model: modelLabel(model?.id, cached.nativeModel),
+            model: model?.id ?? "no model",
             thinking,
             defaultThinking: settings.defaultThinkingLevel ?? "medium",
             statuses,
