@@ -75,8 +75,8 @@ differ, such as `nixpkgs-lib` and `nixpkgs`. Do not edit the generated file.
 
 For a new dependency, add its input declaration and generate the flake before you
 add configuration that uses it. Stage new module files before generation so Nix
-can read them. `nix flake check` checks that the generated file and automatic
-follows are current.
+can read them. Rerun `nix run .#write-flake` and inspect the diff to verify the
+generated file and follows. `nix flake check` builds custom code tests.
 
 ## Cross-referencing
 

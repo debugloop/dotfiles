@@ -5,6 +5,10 @@ _: {
         directory = ".config/rbw";
         mode = "0700";
       }
+      {
+        directory = ".local/share/rbw";
+        mode = "0700";
+      }
     ];
   };
 

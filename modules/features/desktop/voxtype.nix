@@ -2,8 +2,14 @@ _: {
   flake.modules.nixos.voxtype = {
     config,
     inputs,
+    lib,
+    pkgs,
     ...
-  }: {
+  }: let
+    sleepModes = ["suspend" "hibernate" "hybrid-sleep" "suspend-then-hibernate"];
+    systemctl = lib.getExe' pkgs.systemd "systemctl";
+    userSystemctl = "${systemctl} --user --machine=${config.mainUser}@.host";
+  in {
     users.users.${config.mainUser}.extraGroups = ["input"];
 
     environment.persistence."/nix/persist".users.${config.mainUser}.directories = [
@@ -15,23 +21,35 @@ _: {
     ];
 
     home-manager.users.${config.mainUser}.imports = [inputs.self.modules.homeManager.voxtype];
+
+    # Whisper can return invalid text after suspend on NVIDIA until it reloads the model.
+    systemd.services.voxtype-resume = lib.mkIf (builtins.elem "nvidia" config.services.xserver.videoDrivers) {
+      description = "Restart Voxtype after resume";
+      wantedBy = map (mode: "${mode}.target") sleepModes;
+      after = map (mode: "systemd-${mode}.service") sleepModes;
+      serviceConfig = {
+        Type = "oneshot";
+        ExecCondition = "${userSystemctl} --quiet is-active voxtype.service";
+        ExecStart = "${userSystemctl} --no-block try-restart voxtype.service";
+        TimeoutStartSec = "10s";
+      };
+    };
   };
 
   flake.modules.homeManager.voxtype = {
+    config,
     lib,
     pkgs,
     ...
-  }: let
-    voxtypePackage = pkgs.voxtype-vulkan;
-  in {
+  }: {
     services.voxtype = {
       enable = true;
-      package = voxtypePackage;
-      loadModels = ["base.en"];
+      package = pkgs.voxtype-vulkan;
+      loadModels = [config.services.voxtype.settings.whisper.model];
       environment = {
-        PATH = lib.makeBinPath [voxtypePackage pkgs.quickshell];
+        PATH = lib.makeBinPath [pkgs.voxtype-vulkan pkgs.quickshell];
         QT_SCALE_FACTOR = "1.25";
-        VOXTYPE_OSD_QML_PATH = "${voxtypePackage.src}/quickshell";
+        VOXTYPE_OSD_QML_PATH = "${pkgs.voxtype-vulkan.src}/quickshell";
       };
 
       settings = {
@@ -42,7 +60,7 @@ _: {
         };
 
         whisper = {
-          model = "base.en";
+          model = lib.mkDefault "base.en";
           language = "en";
           initial_prompt = "NixOS, Nix, Home Manager, Neovim, Niri, Wayland, systemd, Kubernetes, TypeScript, Voxtype, pi.";
         };
@@ -73,6 +91,11 @@ _: {
           };
         };
       };
+    };
+
+    wayland.windowManager.niri.settings.binds."XF86Favorites" = {
+      _props.repeat = false;
+      spawn = ["${pkgs.voxtype-vulkan}/bin/voxtype" "record" "toggle"];
     };
 
     systemd.user.services.voxtype = {

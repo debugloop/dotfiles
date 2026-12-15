@@ -9,6 +9,16 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
+vim.api.nvim_create_autocmd("FileType", {
+  group = vim.api.nvim_create_augroup("prose_wrapping", { clear = true }),
+  callback = function(event)
+    local filetype = vim.bo[event.buf].filetype
+    if filetype ~= "markdown" and filetype ~= "gitcommit" then
+      vim.bo[event.buf].formatoptions = vim.bo[event.buf].formatoptions:gsub("[tc]", "")
+    end
+  end,
+})
+
 -- display help in a vertical split
 vim.api.nvim_create_autocmd("BufWinEnter", {
   group = vim.api.nvim_create_augroup("vertical_help", { clear = true }),
@@ -17,6 +27,16 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
     if vim.o.filetype == "help" then
       vim.cmd.wincmd("L")
     end
+  end,
+})
+
+vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold" }, {
+  group = vim.api.nvim_create_augroup("external_file_changes", { clear = true }),
+  callback = function()
+    if vim.fn.mode() ~= "n" or vim.fn.getcmdwintype() ~= "" then
+      return
+    end
+    vim.cmd("checktime")
   end,
 })
 
@@ -57,34 +77,6 @@ vim.api.nvim_create_autocmd({ "VimEnter" }, {
   end,
 })
 
--- do on entering insert mode
-vim.api.nvim_create_autocmd({ "InsertEnter" }, {
-  group = vim.api.nvim_create_augroup("on_insert_enter", { clear = true }),
-  pattern = "*",
-  callback = function(event)
-    if vim.bo[event.buf].ft:match("snacks.*") then
-      return
-    end
-    vim.opt.relativenumber = false -- switch to real line numbers
-  end,
-})
-
--- do on entering normal mode
-vim.api.nvim_create_autocmd({ "InsertLeave" }, {
-  group = vim.api.nvim_create_augroup("on_insert_leave", { clear = true }),
-  pattern = "*",
-  callback = function(event)
-    if vim.bo[event.buf].ft:match("snacks.*") or vim.bo[event.buf].ft == "minifiles" then
-      return
-    end
-    if vim.bo[event.buf].ft == "qf" then
-      vim.opt.relativenumber = false
-      return
-    end
-    vim.opt.relativenumber = true -- switch to relative line numbers
-  end,
-})
-
 -- equalize windows on resize
 vim.api.nvim_create_autocmd("VimResized", {
   group = vim.api.nvim_create_augroup("balance_splits", { clear = true }),
@@ -101,39 +93,18 @@ vim.api.nvim_create_autocmd("TextYankPost", {
   end,
 })
 
--- tag initial buffers as persistent
-vim.api.nvim_create_autocmd({ "VimEnter" }, {
-  group = vim.api.nvim_create_augroup("persist_on_vim_open", { clear = true }),
-  callback = function()
-    for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-      vim.fn.setbufvar(bufnr, "bufpersist", 1)
-    end
-  end,
-})
-
 -- argdel every buffer, so a simple :q wont complain
 vim.api.nvim_create_autocmd("VimEnter", {
   group = vim.api.nvim_create_augroup("argdel_on_vim_open", { clear = true }),
   command = "%argdelete",
 })
 
--- autocmds for every buffer
-vim.api.nvim_create_autocmd({ "BufRead" }, {
-  group = vim.api.nvim_create_augroup("add_autocmd_on_buf_enter", { clear = true }),
-  pattern = { "*" },
-  callback = function(openEvent)
-    if vim.o.filetype == "gitcommit" then
-      vim.cmd.normal("1G0") -- discard any position there might be on file
-      return -- skip the usual things
+vim.api.nvim_create_autocmd("BufRead", {
+  group = vim.api.nvim_create_augroup("gitcommit_position", { clear = true }),
+  callback = function(event)
+    if vim.bo[event.buf].filetype == "gitcommit" then
+      vim.cmd.normal("1G0")
     end
-    -- mark as persisted
-    vim.api.nvim_create_autocmd({ "InsertEnter", "BufModifiedSet" }, {
-      buffer = openEvent.buf,
-      once = true,
-      callback = function(event)
-        vim.fn.setbufvar(event.buf, "bufpersist", 1)
-      end,
-    })
   end,
 })
 
@@ -154,7 +125,6 @@ vim.api.nvim_create_autocmd("TermOpen", {
   group = vim.api.nvim_create_augroup("on_term_open", { clear = true }),
   pattern = "*",
   callback = function(_)
-    vim.opt.relativenumber = false
     vim.cmd.startinsert()
   end,
 })

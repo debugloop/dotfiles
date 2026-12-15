@@ -4,6 +4,7 @@ _: {
   flake.modules.nixos.impermanence = {
     config,
     inputs,
+    lib,
     ...
   }: {
     imports = [
@@ -12,7 +13,9 @@ _: {
 
     age.identityPaths = ["/nix/persist/etc/ssh/ssh_host_ed25519_key"];
 
-    fileSystems."/" = {
+    # Fallback for hosts without their own root definition, such as a disko layout.
+    # NixOS still merges in x-initrd.mount, which the initrd needs to mount /sysroot.
+    fileSystems."/" = lib.mkDefault {
       device = "none";
       fsType = "tmpfs";
       options = ["defaults" "size=1G" "mode=755"];

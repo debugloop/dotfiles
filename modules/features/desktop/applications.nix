@@ -50,9 +50,16 @@ _: {
         spotify
         wireshark
         zathura
-        teamspeak6-client
+        # The vendor removed the beta5.2 archive referenced by nixpkgs.
+        (teamspeak6-client.overrideAttrs (old:
+          lib.optionalAttrs (old.version == "6.0.0-beta5.2") {
+            version = "6.0.0-beta5.3";
+            src = fetchurl {
+              url = "https://files.teamspeak-services.com/pre_releases/client/6.0.0-beta5.3/teamspeak-client.tar.xz";
+              hash = "sha256-huSjPe8suSKbhvvaNLsRKYVfu76YcM6oIUGZFL83jTU=";
+            };
+          }))
         transmission_4-gtk
-        audacity
       ];
     };
 

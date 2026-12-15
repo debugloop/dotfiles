@@ -6,7 +6,21 @@ _: {
     ];
   };
 
-  flake.modules.homeManager.fish = {config, ...}: {
+  flake.modules.homeManager.fish = {
+    config,
+    pkgs,
+    ...
+  }: let
+    claudePreview = pkgs.writeText "claude-session-preview.jq" ''
+      select(.message? != null) | .message |
+      "[\(.role)]",
+      (.content | if type == "string" then .
+        elif type == "array" then .[] |
+          if .type == "text" then .text else tojson end
+        else empty end),
+      ""
+    '';
+  in {
     programs.fish = {
       enable = true;
       interactiveShellInit = ''
@@ -51,6 +65,42 @@ _: {
         d = "dlv --headless -l 'localhost:2345' debug";
       };
       functions = {
+        cr = {
+          description = "Search Claude sessions and resume the selected session";
+          body = ''
+            set -lx CR_PROJECTS "$HOME/.claude/projects"
+            if set -q CLAUDE_CONFIG_DIR; and test -n "$CLAUDE_CONFIG_DIR"
+              set CR_PROJECTS "$CLAUDE_CONFIG_DIR/projects"
+            end
+            if not test -d "$CR_PROJECTS"
+              printf 'cr: No session directory at %s\n' "$CR_PROJECTS" >&2
+              return 1
+            end
+
+            set -l search '${pkgs.ripgrep}/bin/rg --hidden --no-ignore --files-with-matches --ignore-case --fixed-strings --glob "*.jsonl" --glob "!**/subagents/**" --glob "!agent-*.jsonl" -- {q} "$CR_PROJECTS" || true'
+            set -l selected (${pkgs.fzf}/bin/fzf \
+              --with-shell='${pkgs.runtimeShell} -c' \
+              --disabled --no-multi --layout=reverse \
+              --prompt='Session contents> ' \
+              --header='Enter: resume | Esc: cancel | Ctrl-/: toggle preview' \
+              --query=(string join ' ' -- $argv) \
+              --delimiter=/ --with-nth=-2.. \
+              --bind="start:reload($search),change:reload($search)" \
+              --bind='ctrl-/:toggle-preview' \
+              --preview='${pkgs.jq}/bin/jq -r -f ${claudePreview} -- {}' \
+              --preview-window='right,65%,wrap' </dev/null)
+            or return
+            test -n "$selected"; or return
+
+            set -l session_id (path basename -- "$selected" | string replace --regex '\.jsonl$' "")
+            set -l cwd (${pkgs.jq}/bin/jq -nr 'first(inputs | .cwd? | select(type == "string" and length > 0)) // empty' -- "$selected")
+            if test -z "$cwd"; or not test -d "$cwd"
+              printf 'cr: Session directory does not exist: %s\n' "$cwd" >&2
+              return 1
+            end
+            command ${pkgs.coreutils}/bin/env --chdir="$cwd" claude --resume "$session_id"
+          '';
+        };
         fish_title = {
           body = ''
             set -q argv[1]; or set argv fish
@@ -171,6 +221,12 @@ _: {
           body = ''
             fish_hybrid_key_bindings
             fzf_key_bindings
+            bind --preset --erase \ee
+            bind --preset --erase -M insert \ee
+            bind --preset --erase \ev
+            bind --preset --erase -M insert \ev
+            bind \cg edit_command_buffer
+            bind -M insert \cg edit_command_buffer
             bind \cr fzf_history_widget
             bind -M insert \cr fzf_history_widget
             bind \cz fzf_fg_widget
@@ -219,7 +275,6 @@ _: {
         cloc = "tokei";
         dstat = "dool --color16";
         debug_attachable = "sudo sysctl -w kernel.yama.ptrace_scope=0";
-        ext_brightness = "sudo ddcutil -d 1 setvcp 10";
         kloc = "kubectl --context=local";
         tcurl = "curl -s -o /dev/null -w 'time_namelookup: %{time_namelookup}\ntime_connect: %{time_connect}\ntime_appconnect: %{time_appconnect}\ntime_pretransfer: %{time_pretransfer}\ntime_redirect: %{time_redirect}\ntime_starttransfer: %{time_starttransfer}\ntime_total: %{time_total}\n'";
         dmesg = "dmesg -T";

@@ -12,19 +12,18 @@ _: {
       desktop
       display
       fonts
-      ddc
+      fwupd
       graphics
       magic_trackpad
       power
       scanning
       udev
       usb_wake
-      mullvad
       networkmanager
       niri
+      noctalia
       substituters
       sudo_u2f
-      swaylock
       printing
       theme
       docker
@@ -50,20 +49,17 @@ _: {
       failure_notify
       ghostty
       kitty
-      # helix
-      mako
-      osd
-      swayidle
-      ssh_notify
       cloud_tools
-      waybar
+      noctalia
+      agent_picker
+      open_window
       wl_kbptr
-      wofi
     ];
+
+    dotfiles.hcom.desktop.enable = true;
 
     home.packages = with pkgs; [
       jupyter
-      mermaid-cli
     ];
   };
 }

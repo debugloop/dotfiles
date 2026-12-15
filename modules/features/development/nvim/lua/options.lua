@@ -13,7 +13,8 @@ vim.o.mouse = "" -- no mouse
 vim.o.jumpoptions = "stack,view" -- discard jumps when diverging from an earlier position
 vim.o.spelloptions = "camel,noplainbuffer" -- set some spell options for when I enable
 vim.o.spellsuggest = "best,10" -- limit suggestions
-vim.o.formatoptions = "tcrqnj"
+vim.o.formatoptions = "rqnj"
+vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
 vim.o.shortmess = "CFOSWaco"
 vim.o.nrformats = "unsigned,bin,hex"
 vim.o.clipboard = "unnamedplus"
@@ -26,9 +27,9 @@ vim.o.shiftwidth = 0 -- look at tabstop, no sense in two settings
 vim.o.tabstop = 4 -- sane default for most things
 vim.o.expandtab = true -- use spaces instead of tabs
 vim.o.textwidth = 120 -- text width, format comments to this
+vim.o.wrap = true
 vim.o.linebreak = true -- prefer wrap at spaces
-vim.o.breakindent = true -- indent wrapped lines to match line start
-vim.o.breakindentopt = "list:-1" -- add padding for lists (if 'wrap' is set)
+vim.o.breakindent = false
 
 -- ignore EditorConfig tab widths for Go files
 local editorconfig = require("editorconfig")
@@ -40,6 +41,7 @@ editorconfig.properties.tab_width = function(bufnr, value, options)
 end
 
 -- file safety
+vim.o.autoread = true
 vim.o.backup = true -- enable backup files
 vim.o.backupdir = vim.fn.expand("~/.backup") -- set backup location
 vim.o.backupext = ".bak" -- use bak suffix
@@ -47,9 +49,8 @@ vim.o.undodir = vim.fn.expand("~/.undo") -- set undo location
 vim.o.undofile = true -- enable persistent undo
 vim.o.swapfile = false -- disable swap files
 
--- window title
-vim.o.title = true -- use custom title
-vim.o.titlestring = [[vim %{substitute(getcwd(), '/home/danieln', '~', 0)}]] -- show cwd only
+-- Keep the terminal window title set by the launcher.
+vim.o.title = false
 
 -- folds
 vim.o.foldenable = true
@@ -66,7 +67,7 @@ vim.o.smartcase = true -- search case-sensitive when capital letters are searche
 
 -- ui
 vim.o.cmdheight = 0 -- more space on the bottom
-vim.o.laststatus = 2 -- statusline per window
+vim.o.laststatus = 3 -- global statusline
 vim.o.showmode = false -- less data in invisible cmd area
 vim.o.signcolumn = "yes" -- always show signcolumn (less flicker)
 
@@ -77,7 +78,7 @@ vim.o.listchars = "eol:¬,tab:»·,trail:~,space:·" -- list these chars if enab
 vim.o.cursorline = true -- show line highlight
 vim.o.cursorlineopt = "screenline,number" -- show cursor line per screen line
 vim.o.number = true -- enable line numbers
-vim.o.relativenumber = true -- enable relative line numbers
+vim.o.relativenumber = false
 
 -- view
 vim.o.scrolloff = 8 -- always show this many lines of context at the edges
@@ -110,17 +111,18 @@ vim.diagnostic.config({
       [vim.diagnostic.severity.HINT] = "",
     },
   },
-  virtual_text = {
-    format = function(d)
-      return d.source .. (d.code or "")
-    end,
-  },
-  virtual_lines = {
-    format = function(d)
-      return d.message
-    end,
-    current_line = true,
-  },
+  virtual_text = false,
+  virtual_lines = function(_, buf)
+    if vim.b[buf].diffbandit_diagnostic_float then
+      return false
+    end
+    return {
+      current_line = true,
+      format = function(d)
+        return d.message
+      end,
+    }
+  end,
   severity_sort = true,
 })
 

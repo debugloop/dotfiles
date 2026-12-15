@@ -10,7 +10,7 @@ _: {
           "$git_branch$git_commit$git_state$git_status"
           "$cmd_duration"
           "$line_break"
-          "$jobs$status$shlvl$character"
+          "\${env_var.pi_alt_terminal}$jobs$status$shlvl$character"
         ];
         right_format = "$memory_usage$battery";
 
@@ -32,6 +32,11 @@ _: {
           before_repo_root_style = "green";
           repo_root_style = "bold green";
           read_only = "✖";
+        };
+
+        env_var.pi_alt_terminal = {
+          variable = "PI_ALT_TERMINAL";
+          format = "[π](bold purple) ";
         };
 
         git_branch = {

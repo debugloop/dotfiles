@@ -7,7 +7,7 @@ _: {
     imports = [inputs.self.modules.nixos.hister];
 
     services = {
-      hister = {
+      nogon = {
         environmentFile = config.age.secrets.hister.path;
         settings.server.base_url = "https://hister.bugpara.de";
       };
@@ -19,8 +19,8 @@ _: {
 
     age.secrets.hister = {
       rekeyFile = inputs.self + "/secrets/hister.age";
-      owner = config.services.hister.user;
-      group = config.services.hister.group;
+      owner = config.services.nogon.user;
+      group = config.services.nogon.group;
       mode = "0400";
     };
   };

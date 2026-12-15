@@ -1,8 +1,8 @@
 _: {
   flake.modules.nixos.hister = {config, ...}: let
-    cfg = config.services.hister;
+    cfg = config.services.nogon;
   in {
-    services.hister = {
+    services.nogon = {
       enable = true;
       dataDir = "/var/lib/hister";
       settings.server.address = "127.0.0.1:4433";
@@ -16,6 +16,6 @@ _: {
       }
     ];
 
-    systemd.services.hister.unitConfig.RequiresMountsFor = [cfg.dataDir];
+    systemd.services.nogon.unitConfig.RequiresMountsFor = [cfg.dataDir];
   };
 }

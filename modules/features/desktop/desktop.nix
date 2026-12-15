@@ -43,9 +43,14 @@ _: {
 
   flake.modules.homeManager.desktop = {
     config,
+    lib,
     pkgs,
     ...
   }: {
+    home.activation.initKeyring = lib.hm.dag.entryAfter ["writeBoundary"] ''
+      run ${pkgs.bash}/bin/bash ${./keyring/init.sh} ${lib.escapeShellArg "${config.xdg.dataHome}/keyrings"}
+    '';
+
     home = {
       sessionVariables = {
         NIXOS_OZONE_WL = "1";
@@ -101,7 +106,6 @@ _: {
     };
 
     services = {
-      cliphist.enable = true;
       # network-manager-applet.enable = true;
       gnome-keyring.enable = true;
     };

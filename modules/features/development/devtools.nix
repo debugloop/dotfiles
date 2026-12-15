@@ -57,9 +57,7 @@ _: {
 
         # writing / linting
         codespell
-        harper
         proselint
-        typos
         vale
         yamllint
       ];

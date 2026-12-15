@@ -1,23 +1,6 @@
 {pkgs}: [
   pkgs.vimPlugins.blink-cmp
-  pkgs.vimPlugins.codediff-nvim
-  (pkgs.vimUtils.buildVimPlugin {
-    pname = "opencode-nvim";
-    version = "0.10.0";
-    src = pkgs.fetchFromGitHub {
-      owner = "nickjvandyke";
-      repo = "opencode.nvim";
-      rev = "v0.10.0";
-      sha256 = "0yd20qccqd8n6p0pf0q968whgj749ls9rqxm6ccgkaax9kxrvvqz";
-    };
-    postPatch = ''
-      substituteInPlace lua/opencode/server/init.lua \
-        --replace-fail 'vim.schedule_wrap(self.disconnect)' \
-                       'vim.schedule_wrap(function() self:disconnect() end)'
-    '';
-  })
   pkgs.vimPlugins.conform-nvim
-  pkgs.vimPlugins.friendly-snippets
   pkgs.vimPlugins.kanagawa-nvim
   pkgs.vimPlugins.lazydev-nvim
   pkgs.vimPlugins.mini-nvim
@@ -37,6 +20,7 @@
   })
   pkgs.vimPlugins.nvim-treesitter-textobjects
   pkgs.vimPlugins.snacks-nvim
+  pkgs.vimPlugins.render-markdown-nvim
   (pkgs.vimUtils.buildVimPlugin {
     pname = "layers-nvim";
     version = "git";

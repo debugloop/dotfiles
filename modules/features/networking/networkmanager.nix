@@ -1,5 +1,11 @@
 _: {
-  flake.modules.nixos.networkmanager = {lib, ...}: {
+  flake.modules.nixos.networkmanager = {
+    config,
+    lib,
+    ...
+  }: {
+    users.users.${config.mainUser}.extraGroups = ["networkmanager"];
+
     networking.networkmanager = {
       enable = true;
       plugins = lib.mkForce [];

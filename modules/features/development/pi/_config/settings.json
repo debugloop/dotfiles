@@ -1,0 +1,53 @@
+{
+  "defaultModel": "gpt-6.1-sol",
+  "defaultProvider": "openai-codex",
+  "defaultThinkingLevel": "high",
+  "hideThinkingBlock": true,
+  "theme": "system",
+  "statusBar": {
+    "badge": {
+      "foreground": "thinkingMax",
+      "background": "#43242b"
+    }
+  },
+  "steeringMode": "all",
+  "followUpMode": "one-at-a-time",
+  "quietStartup": true,
+  "enableInstallTelemetry": false,
+  "doubleEscapeAction": "tree",
+  "treeFilterMode": "default",
+  "enabledModels": [
+    "openai-codex/gpt-6.2-sol",
+    "openai-codex/gpt-6.2-astra",
+    "openai-codex/gpt-6.1-terra"
+  ],
+  "compaction": {
+    "enabled": true,
+    "modelOverrides": {
+      "claude-code/default": {
+        "reserveTokens": 600000
+      }
+    }
+  },
+  "enableSkillCommands": true,
+  "packages": [
+    "./shared-config",
+    "./packages/compound-engineering"
+  ],
+  "outputPad": 0,
+  "autocompleteMaxVisible": 5,
+  "transport": "auto",
+  "showCacheMissNotices": true,
+  "defaultProjectTrust": "ask",
+  "editorPaddingX": 1,
+  "terminal": {
+    "showTerminalProgress": false,
+    "imageWidthCells": 1000
+  },
+  "showHardwareCursor": true,
+  "lastChangelogVersion": "1.6.0",
+  "extensionChangelogVersions": {
+    "{\"source\":\"./packages/compound-engineering\",\"scope\":\"user\"}": "3.38.1"
+  },
+  "externalEditor": "nvim -S $PI_SHARED_CONFIG_ROOT/prompt-editor.lua"
+}

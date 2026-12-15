@@ -1,0 +1,6 @@
+{
+  "settings.focused_color.label": "Active background",
+  "settings.occupied_color.label": "Occupied background",
+  "settings.empty_color.label": "Empty background",
+  "settings.urgent_color.label": "Urgent icon color"
+}

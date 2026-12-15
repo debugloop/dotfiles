@@ -1,0 +1,40 @@
+id = "debugloop/workspaces"
+name = "Waybar Workspaces"
+version = "1.8.0"
+plugin_api = 34
+author = "debugloop"
+description = "Niri workspaces with the icons and behavior from Waybar."
+dependencies = ["niri", "socat", "jq"]
+
+[[service]]
+id = "niri"
+entry = "service.luau"
+
+[[widget]]
+id = "list"
+entry = "widget.luau"
+hover_highlight = false
+
+[[widget.setting]]
+key = "focused_color"
+type = "color"
+label_key = "settings.focused_color.label"
+default = "primary_container"
+
+[[widget.setting]]
+key = "occupied_color"
+type = "color"
+label_key = "settings.occupied_color.label"
+default = "#00000000"
+
+[[widget.setting]]
+key = "empty_color"
+type = "color"
+label_key = "settings.empty_color.label"
+default = "#00000000"
+
+[[widget.setting]]
+key = "urgent_color"
+type = "color"
+label_key = "settings.urgent_color.label"
+default = "error"

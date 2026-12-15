@@ -38,8 +38,11 @@ _: {
         };
       };
 
-      security.sudo.extraConfig = ''
-        Defaults passprompt="[sudo] password for %p: "
+      # The leading BEL makes the terminal ring when sudo asks for a password.
+      security.sudo.extraConfig = let
+        bell = builtins.fromJSON ''"\u0007"'';
+      in ''
+        Defaults passprompt="${bell}[sudo] password for %p: "
       '';
 
       home-manager.users.${config.mainUser}.imports = [inputs.self.modules.homeManager.profile_user_base];

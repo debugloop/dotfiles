@@ -22,7 +22,6 @@ _: {
         # language servers / linters for yaml, fish, typst
         fish-lsp
         yaml-language-server
-        typos-lsp
         tinymist
 
         # parsers

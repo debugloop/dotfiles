@@ -9,7 +9,13 @@ _: {
     programs = {
       git = {
         enable = true;
-        signing.format = null;
+        signing = {
+          format = null;
+          allowedSigners = ''
+            git@danieln.de namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBXLvABfBx2ThhJ/nUYaLFu2QyLYomOn4BrKUnbwGeWk
+            git@danieln.de namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJJvfqr6PpG4BHmUHcj7LzfYhPjoxGeLGxNGF6FAXauX
+          '';
+        };
         settings = {
           user = {
             name = "Daniel Nägele";

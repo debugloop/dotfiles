@@ -6,6 +6,59 @@ local golangci_config_files = {
 }
 
 return {
+  -- kanagawa.nvim
+  {
+    config = function(opts)
+      require("kanagawa").setup(opts)
+      require("kanagawa").load("wave")
+    end,
+    opts = {
+      theme = "wave",
+      commentStyle = { italic = false },
+      keywordStyle = { italic = false },
+      variablebuiltinStyle = { italic = false },
+      overrides = function(colors)
+        local theme = colors.theme
+        return {
+          DiagnosticUnderlineHint = { undercurl = false, underdashed = true },
+          DiagnosticUnderlineInfo = { undercurl = false, underdashed = true },
+          DiagnosticUnderlineWarn = { undercurl = false, underdashed = true },
+          DiagnosticUnderlineError = { undercurl = false, underdashed = true },
+          -- dark completion
+          Pmenu = { bg = theme.ui.bg_p1 },
+          PmenuSel = { fg = "NONE", bg = theme.ui.bg_p2 },
+          PmenuSbar = { bg = theme.ui.bg_p1 },
+          PmenuThumb = { bg = theme.ui.bg_p2 },
+          -- invisible window separator
+          WinSeparator = { fg = theme.ui.nontext, bg = theme.ui.bg_gutter },
+          -- nice tabline
+          MiniTablineCurrent = { bg = theme.syn.fun, fg = theme.ui.bg },
+          MiniTablineHidden = { link = "StatusLineNC" },
+          MiniTablineVisible = { link = "StatusLineNC" },
+          MiniTablineModifiedCurrent = { link = "MiniTablineCurrent" },
+          MiniTablineModifiedHidden = { link = "MiniTablineHidden" },
+          MiniTablineModifiedVisible = { link = "MiniTablineVisible" },
+          -- visible MiniJump
+          MiniJump = { link = "@comment.note" },
+          -- document highlights
+          LspReferenceRead = { bg = theme.diff.text },
+          LspReferenceWrite = { bg = theme.diff.text, fg = theme.diag.warning, underline = false },
+          LspReferenceText = { link = "None" },
+          MiniDiffOverContext = { link = "Comment" },
+        }
+      end,
+      colors = {
+        theme = {
+          wave = {
+            ui = {
+              bg_gutter = "#16161D", -- theme.ui.bg_m3
+            },
+          },
+        },
+      },
+    },
+  },
+
   -- blink.cmp
   {
     event = { "InsertEnter", "CmdlineEnter" },
@@ -138,58 +191,279 @@ return {
     },
   },
 
-  -- codediff.nvim
+  -- diffbandit.nvim
   {
-    defer = true,
-    config = function(opts)
-      -- Use polling when no watcher is available. Nix plugin paths are read-only.
-      vim.env.CODEDIFF_WATCHER_NO_AUTO_INSTALL = "1"
-      require("codediff").setup(opts)
-      require("codediff_picker").setup()
-    end,
     opts = {
       diff = {
-        ignore_trim_whitespace = true,
+        ignore_whitespace = true,
       },
-      explorer = {
-        view_mode = "tree",
-        line_stats = {
-          enabled = true,
+      navigation = {
+        confirm_file_boundary = false,
+      },
+      ui = {
+        connector_width = 14,
+        connector_max_width = 14,
+        -- Show the overview only when a file is taller than the viewport.
+        overview = {
+          enabled = function(left_lines, right_lines, viewport_rows)
+            return math.max(left_lines, right_lines) > viewport_rows
+          end,
+        },
+        kitty = {
+          divider_width = 1.45 * 1.5,
         },
       },
-      keymaps = {
-        view = {
-          next_hunk = "]g",
-          prev_hunk = "[g",
-          next_file = { "]f", "<s-right>" },
-          prev_file = { "[f", "<s-left>" },
+      actions = {
+        staged_indicator = {
+          unstaged = " ",
+          staged = " ",
+        },
+      },
+      git = {
+        staging = false,
+        panel = {
+          commit_height = 1,
         },
       },
     },
+    config = function(opts)
+      local diffbandit = require("diffbandit")
+      diffbandit.setup(opts)
+      require("diff_review").setup()
+      local state = require("diffbandit.state")
+      local saved_buffers, saved_windows = {}, {}
+      local saved_showtabline
+
+      -- Copy a reference for the current line or visual selection.
+      local function copy_diff_reference()
+        local line = vim.fn.line(".")
+        local anchor = vim.fn.mode():match("^[vV\022]") and vim.fn.line("v") or line
+        diffbandit.copy_reference(math.min(line, anchor), math.max(line, anchor))
+      end
+
+      -- Switch between inline diagnostic lines and a popup.
+      local function use_diagnostic_float(buf, enabled)
+        if (vim.b[buf].diffbandit_diagnostic_float == true) ~= enabled then
+          vim.b[buf].diffbandit_diagnostic_float = enabled
+          vim.diagnostic.show(nil, buf)
+        end
+      end
+
+      -- Apply review settings in DiffBandit tabs and restore them outside.
+      local function update()
+        local mini = package.loaded["mini.diff"]
+        local tab = vim.api.nvim_get_current_tabpage()
+        if not diffbandit.is_running({ tab = tab, panel = true }) then
+          use_diagnostic_float(vim.api.nvim_get_current_buf(), false)
+          for buf, saved in pairs(saved_buffers) do
+            if vim.api.nvim_buf_is_valid(buf) then
+              vim.b[buf].minidiff_disable = saved.disabled
+              if mini and saved.enabled and vim.api.nvim_buf_is_loaded(buf) then
+                mini.enable(buf)
+                if saved.overlay then
+                  mini.toggle_overlay(buf)
+                end
+              end
+            end
+          end
+          for win, saved in pairs(saved_windows) do
+            if vim.api.nvim_win_is_valid(win) then
+              vim.wo[win].statuscolumn = saved.statuscolumn
+            end
+          end
+          if saved_showtabline ~= nil then
+            vim.o.showtabline = saved_showtabline
+            saved_showtabline = nil
+          end
+          saved_buffers, saved_windows = {}, {}
+          return
+        end
+
+        -- Hide the tabline and status columns. Disable mini.diff during review.
+        if saved_showtabline == nil then
+          saved_showtabline = vim.o.showtabline
+        end
+        vim.o.showtabline = 0
+        for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+          if saved_windows[win] == nil then
+            saved_windows[win] = {
+              statuscolumn = vim.wo[win].statuscolumn,
+            }
+          end
+          vim.wo[win].statuscolumn = ""
+          local buf = vim.api.nvim_win_get_buf(win)
+          if not saved_buffers[buf] then
+            local data = mini and mini.get_buf_data(buf)
+            saved_buffers[buf] = {
+              disabled = vim.b[buf].minidiff_disable,
+              enabled = data ~= nil,
+              overlay = data and data.overlay,
+            }
+          end
+          vim.b[buf].minidiff_disable = true
+          if mini then
+            mini.disable(buf)
+          end
+        end
+
+        -- Apply source-pane settings only while the pane shows its diff buffer.
+        local session_host = state.sessions[tab]
+        if session_host and (session_host.connector_win or session_host.result_win) then
+          for _, side in ipairs({ "left", "right", "local", "result", "remote" }) do
+            local win, buf = session_host[side .. "_win"], session_host[side .. "_buf"]
+            if win and buf and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf then
+              use_diagnostic_float(buf, true)
+              if
+                diffbandit.copy_reference
+                and session_host.source_reference
+                and (side == "left" or side == "right")
+              then
+                local map_opts = { desc = "Copy diff reference" }
+                session_host:set_buffer_keymap("n", buf, "gy", copy_diff_reference, map_opts)
+                session_host:set_buffer_keymap("x", buf, "gy", copy_diff_reference, map_opts)
+              end
+              local wo = vim.wo[win]
+              -- Restore pane options if a Snacks preview reset them.
+              if wo.number or wo.relativenumber then
+                local session_layout = package.loaded["diffbandit.session.layout"]
+                if side == "right" and session_host.connector_win and session_layout then
+                  local wrap = wo.wrap
+                  session_layout.apply_right_source_window_options(session_host)
+                  wo.wrap = wrap
+                else
+                  wo.number = false
+                  wo.relativenumber = false
+                end
+              end
+              -- Set the wrap default on buffer changes, not on every update.
+              if vim.w[win].diffbandit_wrap_buf ~= buf then
+                wo.wrap = vim.go.wrap
+                vim.w[win].diffbandit_wrap_buf = buf
+              end
+            end
+          end
+        end
+
+        -- Use arrows for files and Page Up or Page Down for hunks in the sidebar.
+        for _, hosts in ipairs({ state.sessions, state.panels }) do
+          local host = hosts[tab]
+          if host and host.panel and host.panel.nav_buf then
+            local buf = host.panel.nav_buf
+            vim.keymap.set("n", "<Down>", "j", { buffer = buf, remap = true, desc = "Next file" })
+            vim.keymap.set("n", "<Up>", "k", { buffer = buf, remap = true, desc = "Previous file" })
+            vim.keymap.set("n", "<PageDown>", "]c", { buffer = buf, remap = true, desc = "Next hunk" })
+            vim.keymap.set("n", "<PageUp>", "[c", { buffer = buf, remap = true, desc = "Previous hunk" })
+          end
+        end
+      end
+
+      local group = vim.api.nvim_create_augroup("diffbandit_windows", { clear = true })
+      -- Show diagnostics after a pause without replacing an open LSP hover.
+      vim.api.nvim_create_autocmd("CursorHold", {
+        group = group,
+        callback = function(event)
+          local preview = vim.b[event.buf].lsp_floating_preview
+          if vim.b[event.buf].diffbandit_diagnostic_float and not (preview and vim.api.nvim_win_is_valid(preview)) then
+            vim.diagnostic.open_float({ scope = "line", focusable = false, max_width = 72 })
+          end
+        end,
+      })
+      -- A hidden Pi terminal cannot answer the graphics probe until it attaches.
+      vim.api.nvim_create_autocmd("VimResized", {
+        group = group,
+        callback = vim.schedule_wrap(function()
+          if vim.env.PI_ALT_TERMINAL ~= "1" then
+            return
+          end
+          local detect = package.loaded["diffbandit.kitty.detect"]
+          if not detect or detect.requested_mode(opts) ~= "auto" then
+            return
+          end
+          local status, reason = detect.status()
+          if status == "cells" and reason == "probe timed out" then
+            detect._reprobe_for_test()
+          end
+        end),
+      })
+      -- Update review settings after buffer, tab, and window events settle.
+      vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "TabEnter", "TabClosed", "WinClosed" }, {
+        group = group,
+        callback = vim.schedule_wrap(update),
+      })
+
+      -- Start a review only when Neovim opens without a file or command.
+      local no_files = vim.fn.argc() == 0
+      for _, arg in ipairs(vim.v.argv) do
+        if arg == "-c" or arg == "-S" or arg:sub(1, 1) == "+" then
+          no_files = false
+          break
+        end
+      end
+      local stdin_read = false
+      vim.api.nvim_create_autocmd("StdinReadPre", {
+        group = group,
+        once = true,
+        callback = function()
+          stdin_read = true
+        end,
+      })
+      vim.api.nvim_create_autocmd("VimEnter", {
+        group = group,
+        once = true,
+        callback = function()
+          if not no_files or stdin_read or vim.env.DIFFBANDIT_ERRFILE or #vim.api.nvim_list_uis() == 0 then
+            return
+          end
+          vim.schedule(function()
+            if vim.api.nvim_buf_get_name(0) ~= "" or vim.bo.modified or vim.bo.buftype ~= "" then
+              return
+            end
+            local root = require("diffbandit.git").find_root(vim.fn.getcwd())
+            if not root then
+              return
+            end
+            -- Use the merge base from git base when available.
+            local args = {}
+            local base = vim.system({ "git", "base" }, { cwd = root, text = true }):wait()
+            if base.code == 0 and vim.trim(base.stdout) ~= "" then
+              local merge_base = vim
+                .system({ "git", "merge-base", vim.trim(base.stdout), "HEAD" }, { cwd = root, text = true })
+                :wait()
+              if merge_base.code == 0 and vim.trim(merge_base.stdout) ~= "" then
+                args = { vim.trim(merge_base.stdout) }
+              end
+            end
+            local host, err = diffbandit.launch(args, { quit_on_close = true })
+            if host and host.goto_chunk then
+              local focused_win = vim.api.nvim_get_current_win()
+              host:goto_chunk(1)
+              vim.api.nvim_set_current_win(focused_win)
+            end
+            if not host then
+              vim.notify(err or "Cannot open Diffbandit.", vim.log.levels.INFO)
+            end
+          end)
+        end,
+      })
+      vim.schedule(update)
+    end,
   },
 
   -- conform.nvim
   {
     defer = true,
     config = function(opts)
-      vim.api.nvim_create_user_command("FormatDisable", function(args)
-        if args.bang then
-          vim.b.disable_autoformat = true
-        else
-          vim.g.disable_autoformat = true
-        end
+      local conform = require("conform")
+      conform.setup(opts)
+      vim.api.nvim_create_user_command("Format", function()
+        conform.format({
+          async = false,
+          timeout_ms = 5000,
+          lsp_format = "fallback",
+        })
       end, {
-        desc = "Disable autoformat-on-save",
-        bang = true,
+        desc = "Format the current buffer",
       })
-      vim.api.nvim_create_user_command("FormatEnable", function()
-        vim.b.disable_autoformat = false
-        vim.g.disable_autoformat = false
-      end, {
-        desc = "Re-enable autoformat-on-save",
-      })
-      vim.o.formatexpr = "v:lua.require'conform'.formatexpr()"
-      require("conform").setup(opts)
     end,
     opts = {
       formatters_by_ft = {
@@ -219,84 +493,12 @@ return {
           return { "trim_whitespace" }
         end,
       },
-      format_on_save = function(bufnr)
-        if vim.g.disable_autoformat or vim.b[bufnr].disable_autoformat then
-          return
-        end
-        return {
-          lsp_fallback = true,
-          timeout_ms = 5000,
-        }
-      end,
       formatters = {
         ["golangci-lint"] = {
           cwd = require("conform.util").root_file(golangci_config_files),
         },
         prettier = {
           prepend_args = { "--tab-width", "4" },
-        },
-      },
-    },
-  },
-
-  -- kanagawa.nvim
-  {
-    config = function(opts)
-      require("kanagawa").setup(opts)
-      require("kanagawa").load("wave")
-    end,
-    opts = {
-      theme = "wave",
-      dimInactive = true,
-      commentStyle = { italic = false },
-      keywordStyle = { italic = false },
-      variablebuiltinStyle = { italic = false },
-      overrides = function(colors)
-        local theme = colors.theme
-        local makeDiagnosticColor = function(color)
-          local c = require("kanagawa.lib.color")
-          return { fg = color, bg = c(color):blend(theme.ui.bg, 0.98):to_hex() }
-        end
-        return {
-          -- tinted diagnostics
-          DiagnosticVirtualTextHint = makeDiagnosticColor(theme.diag.hint),
-          DiagnosticVirtualTextInfo = makeDiagnosticColor(theme.diag.info),
-          DiagnosticVirtualTextWarn = makeDiagnosticColor(theme.diag.warning),
-          DiagnosticVirtualTextError = makeDiagnosticColor(theme.diag.error),
-          DiagnosticUnderlineHint = { undercurl = false, underdashed = true },
-          DiagnosticUnderlineInfo = { undercurl = false, underdashed = true },
-          DiagnosticUnderlineWarn = { undercurl = false, underdashed = true },
-          DiagnosticUnderlineError = { undercurl = false, underdashed = true },
-          -- dark completion
-          Pmenu = { bg = theme.ui.bg_p1 },
-          PmenuSel = { fg = "NONE", bg = theme.ui.bg_p2 },
-          PmenuSbar = { bg = theme.ui.bg_p1 },
-          PmenuThumb = { bg = theme.ui.bg_p2 },
-          -- invisible window separator
-          WinSeparator = { fg = theme.ui.nontext, bg = theme.ui.bg_gutter },
-          -- nice tabline
-          MiniTablineCurrent = { bg = theme.syn.fun, fg = theme.ui.bg },
-          MiniTablineHidden = { link = "StatusLineNC" },
-          MiniTablineVisible = { link = "StatusLineNC" },
-          MiniTablineModifiedCurrent = { link = "MiniTablineCurrent" },
-          MiniTablineModifiedHidden = { link = "MiniTablineHidden" },
-          MiniTablineModifiedVisible = { link = "MiniTablineVisible" },
-          -- visible MiniJump
-          MiniJump = { link = "@comment.note" },
-          -- document highlights
-          LspReferenceRead = { bg = theme.diff.text },
-          LspReferenceWrite = { bg = theme.diff.text, fg = theme.diag.warning, underline = false },
-          LspReferenceText = { link = "None" },
-          MiniDiffOverContext = { link = "Comment" },
-        }
-      end,
-      colors = {
-        theme = {
-          wave = {
-            ui = {
-              bg_gutter = "#16161D", -- theme.ui.bg_m3
-            },
-          },
         },
       },
     },
@@ -657,6 +859,11 @@ return {
           require("lint").try_lint()
         end,
       })
+      vim.api.nvim_create_user_command("Lint", function()
+        vim.cmd.write()
+      end, {
+        desc = "Save the current file and run its linters",
+      })
     end,
     opts = {
       bash = { "shellcheck" },
@@ -690,6 +897,9 @@ return {
     defer = true,
     config = function(opts)
       require("snacks").setup(opts)
+      if vim.bo.filetype == "markdown" then
+        vim.opt_local.statuscolumn = ""
+      end
       vim.print = require("snacks").debug.inspect
       vim.api.nvim_create_autocmd("User", {
         pattern = "MiniFilesActionRename",
@@ -744,12 +954,47 @@ return {
         end
         toggle:toggle()
       end, { desc = "toggle auto pairs" })
-      vim.keymap.set("n", "<leader>or", function()
-        Snacks.toggle.option("relativenumber"):toggle()
-      end, { desc = "toggle relativenumber" })
-      vim.keymap.set("n", "<leader>os", function()
-        Snacks.toggle.scroll():toggle()
-      end, { desc = "toggle smooth scroll" })
+      local auto_relative_numbers = false
+      local function update_relative_numbers(event)
+        local insert_mode = vim.fn.mode():sub(1, 1) == "i"
+        if event and event.event == "InsertEnter" then
+          insert_mode = true
+        elseif event and event.event == "InsertLeave" then
+          insert_mode = false
+        end
+        for _, win in ipairs(vim.api.nvim_list_wins()) do
+          local buf = vim.api.nvim_win_get_buf(win)
+          vim.wo[win].relativenumber = auto_relative_numbers
+            and not insert_mode
+            and vim.wo[win].number
+            and vim.bo[buf].buftype == ""
+            and vim.bo[buf].buflisted
+            and vim.api.nvim_buf_get_name(buf) ~= ""
+        end
+      end
+      local number_group = vim.api.nvim_create_augroup("auto_relative_numbers", { clear = true })
+      vim.api.nvim_create_autocmd({ "InsertEnter", "InsertLeave", "BufEnter", "WinEnter" }, {
+        group = number_group,
+        callback = update_relative_numbers,
+      })
+      vim.api.nvim_create_autocmd("OptionSet", {
+        group = number_group,
+        pattern = "number",
+        callback = update_relative_numbers,
+      })
+      Snacks.toggle
+        .new({
+          id = "auto_relative_numbers",
+          name = "Automatic relative numbers",
+          get = function()
+            return auto_relative_numbers
+          end,
+          set = function(enabled)
+            auto_relative_numbers = enabled
+            update_relative_numbers()
+          end,
+        })
+        :map("<leader>or")
       vim.keymap.set("n", "<leader>oS", function()
         Snacks.toggle.option("spell"):toggle()
       end, { desc = "toggle spell" })
@@ -796,7 +1041,22 @@ return {
           vim.fn.setreg("+", url, "v")
         end,
       },
-      input = { enabled = true },
+      input = {
+        enabled = true,
+        win = {
+          keys = {
+            i_esc = { "<Esc>", { "cancel" }, mode = "i", expr = false },
+          },
+          -- Replace the default prompt interrupt handler after Snacks sets it.
+          on_win = function(win)
+            vim.schedule(function()
+              if win:buf_valid() then
+                vim.fn.prompt_setinterrupt(win.buf, vim.cmd.stopinsert)
+              end
+            end)
+          end,
+        },
+      },
       image = { enabled = true },
       picker = {
         layout = {
@@ -839,6 +1099,8 @@ return {
         win = {
           input = {
             keys = {
+              ["<Esc>"] = { "cancel", mode = { "i", "n" } },
+              ["<C-c>"] = { "<Esc>", mode = "i", expr = true, desc = "Enter Normal mode" },
               ["<c-space>"] = { "cycle_win", mode = { "i", "n" } },
               ["<right>"] = { "focus_preview", mode = { "i", "n" } },
               ["<pageup>"] = { "preview_scroll_up", mode = { "i", "n" } },
@@ -859,10 +1121,7 @@ return {
         },
       },
       quickfile = { enabled = true },
-      scroll = {
-        enabled = true,
-        animate = { duration = { step = 15, total = 150 } },
-      },
+      scroll = { enabled = false },
       statuscolumn = { enabled = true },
       styles = {
         zen = { backdrop = { transparent = false } },
@@ -914,9 +1173,6 @@ return {
       vim.keymap.set("n", "<leader>sa", function()
         Snacks.picker.autocmds()
       end, { desc = "Autocmds" })
-      vim.keymap.set("n", "<leader>sc", function()
-        require("snacks").picker.cliphist({})
-      end, { desc = "Cliphist" })
       vim.keymap.set("n", "<leader>sd", function()
         Snacks.picker.diagnostics({})
       end, { desc = "Diagnostics" })
@@ -981,29 +1237,6 @@ return {
       vim.keymap.set("n", "<leader>gs", function()
         Snacks.picker.git_status()
       end, { desc = "Git Status" })
-      vim.keymap.set("n", "<leader>gc", function()
-        Snacks.picker.git_branches({
-          confirm = function(picker, item)
-            picker:close()
-            if item then
-              vim.fn.system("git read-tree " .. item.text:match("^%*?%s*(%S+)"))
-            end
-          end,
-        })
-      end, { desc = "Set git base to a branch" })
-      vim.keymap.set("n", "<leader>gC", function()
-        Snacks.picker.git_log({
-          confirm = function(picker, item)
-            picker:close()
-            if item then
-              vim.fn.system("git read-tree " .. item.text:match("^(%S+)"))
-            end
-          end,
-        })
-      end, { desc = "Set git base to a commit" })
-      vim.keymap.set("n", "<leader>gr", function()
-        vim.fn.system("git reset")
-      end, { desc = "Reset git base" })
     end,
   },
 
@@ -1169,6 +1402,7 @@ return {
         },
         clues = {
           miniclue.gen_clues.g(),
+          { mode = "n", keys = "<leader>A", desc = "+Review" },
           miniclue.gen_clues.marks(),
           miniclue.gen_clues.registers(),
           miniclue.gen_clues.windows({ submode_resize = true }),
@@ -1261,35 +1495,6 @@ return {
       require("mini.icons").setup(opts)
       MiniIcons.tweak_lsp_kind()
     end,
-    opts = {
-      lsp = {
-        class = { glyph = "󰠱" },
-        color = { glyph = "󰏘" },
-        constant = { glyph = "󰏿" },
-        constructor = { glyph = "󰒓" },
-        enum = { glyph = "" },
-        enumMember = { glyph = "" },
-        event = { glyph = "󱐋" },
-        field = { glyph = "󰇽" },
-        file = { glyph = "󰈔" },
-        folder = { glyph = "󰉋" },
-        ["function"] = { glyph = "󰊕" },
-        interface = { glyph = "" },
-        keyword = { glyph = "󰌋" },
-        method = { glyph = "󰆧" },
-        module = { glyph = "󰅩" },
-        operator = { glyph = "󰆕" },
-        property = { glyph = "󰜢" },
-        reference = { glyph = "" },
-        snippet = { glyph = "" },
-        struct = { glyph = "" },
-        text = { glyph = "󰉿" },
-        typeParameter = { glyph = "󰅲" },
-        unit = { glyph = "" },
-        value = { glyph = "󰎠" },
-        variable = { glyph = "󰂡" },
-      },
-    },
   },
 
   -- mini.indentscope
@@ -1327,14 +1532,16 @@ return {
   {
     defer = true,
     config = function(opts)
-      require("mini.operators").setup(opts)
+      local operators = require("mini.operators")
+      operators.setup(opts)
+      operators.make_mappings("sort", { textobject = "gs", line = "gss", selection = "gs" })
     end,
     opts = {
       replace = { prefix = "R" },
       exchange = { prefix = "X" },
       evaluate = { prefix = "g=" },
       multiply = { prefix = "gm" },
-      sort = { prefix = "gs" },
+      sort = { prefix = "" },
     },
   },
 
@@ -1356,21 +1563,6 @@ return {
         ["'"] = { action = "closeopen", pair = "''", neigh_pattern = "[^%w\\][^%w]", register = { cr = false } },
         ["`"] = { action = "closeopen", pair = "``", neigh_pattern = "[^%w\\][^%w]", register = { cr = false } },
       },
-    },
-  },
-
-  -- mini.sessions
-  {
-    config = function(opts)
-      require("mini.sessions").setup(opts)
-      vim.keymap.set("n", "<leader>S", function()
-        require("mini.sessions").write(".session.nvim", { force = true })
-      end, { desc = "save session" })
-    end,
-    opts = {
-      autoread = true,
-      autowrite = true,
-      file = ".session.nvim",
     },
   },
 
@@ -1513,6 +1705,25 @@ return {
         end
         return MiniTabline.default_format(buf_id, label) .. suffix
       end,
+    },
+  },
+
+  -- render-markdown.nvim
+  {
+    config = function(opts)
+      require("render-markdown").setup(opts)
+    end,
+    opts = {
+      enabled = vim.env.DIFFBANDIT_STATUSFILE == nil,
+      heading = {
+        sign = false,
+      },
+      code = {
+        sign = false,
+      },
+      anti_conceal = {
+        disabled_modes = { "n" },
+      },
     },
   },
 }

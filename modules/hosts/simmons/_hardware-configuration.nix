@@ -15,7 +15,7 @@
   boot = {
     initrd = {
       availableKernelModules = ["nvme" "xhci_pci" "usb_storage" "sd_mod"];
-      kernelModules = ["usb_storage" "amdgpu" "i2c-dev"];
+      kernelModules = ["usb_storage" "amdgpu"];
       luks.devices.crypt = {
         device = "/dev/disk/by-uuid/4eb11486-bcd4-46aa-857c-ff6545dcd90e";
         allowDiscards = true;
@@ -31,7 +31,6 @@
     kernelPackages = pkgs.linuxPackages_latest;
     kernelModules = ["kvm-amd"];
     kernelParams = ["amdgpu.sg_display=0"];
-    extraModulePackages = with config.boot.kernelPackages; [v4l2loopback.out];
     tmp.useTmpfs = true;
   };
 

@@ -8,6 +8,7 @@ _: {
       fish
       nix
       nvim
+      terminal_browser
 
       network
       ssh

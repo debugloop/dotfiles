@@ -14,7 +14,8 @@
     pkgs,
     ...
   }: let
-    backdropEnabled = config.wallpaper.backdrop;
+    wallpaperEnabled = config.services.awww.enable;
+    backdropEnabled = wallpaperEnabled && config.wallpaper.backdrop;
     waitForOutput = pkgs.writeShellApplication {
       name = "awww-wait-for-output";
       runtimeInputs = [config.services.awww.package pkgs.coreutils];
@@ -61,13 +62,15 @@
         }
       ];
 
-      systemd.user.services.awww.Service = {
-        Type = "notify";
-        TimeoutStartSec = "30s";
-        ExecStartPost = [
-          (lib.escapeShellArgs waitForOutputCommand)
-          (lib.escapeShellArgs wallpaperCommand)
-        ];
+      systemd.user.services.awww = lib.mkIf wallpaperEnabled {
+        Service = {
+          Type = "notify";
+          TimeoutStartSec = "30s";
+          ExecStartPost = [
+            (lib.escapeShellArgs waitForOutputCommand)
+            (lib.escapeShellArgs wallpaperCommand)
+          ];
+        };
       };
       systemd.user.services.awww-backdrop = lib.mkIf backdropEnabled {
         Unit = {
@@ -106,7 +109,7 @@
             {
               profile = {
                 name = "home";
-                exec = [setWallpaperCommand];
+                exec = lib.optional wallpaperEnabled setWallpaperCommand;
                 outputs = [
                   {
                     criteria = "LG Electronics LG ULTRAWIDE 604NTQDKH476";
@@ -124,7 +127,7 @@
             {
               profile = {
                 name = "solo";
-                exec = [setWallpaperCommand];
+                exec = lib.optional wallpaperEnabled setWallpaperCommand;
                 outputs = [
                   {
                     criteria = "eDP-1";
@@ -136,7 +139,7 @@
             {
               profile = {
                 name = "other";
-                exec = [setWallpaperCommand];
+                exec = lib.optional wallpaperEnabled setWallpaperCommand;
                 outputs = [
                   {
                     criteria = "eDP-1";

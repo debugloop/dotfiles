@@ -1,10 +1,42 @@
 {pkgs, ...}: {
   wayland.windowManager.niri.settings.binds = {
-    "Mod+D".spawn = [
-      "bash"
-      "-c"
-      "${pkgs.procps}/bin/pkill wofi || ${pkgs.wofi}/bin/wofi -aGS drun"
-    ];
+    "Mod+B" = {
+      _props.repeat = false;
+      spawn = [
+        "${pkgs.writeShellApplication {
+          name = "niri-firefox-new-window";
+          runtimeInputs = [pkgs.niri pkgs.jq pkgs.firefox pkgs.wtype pkgs.coreutils];
+          text = ''
+            before=$(niri msg --json windows |
+              jq '[.[] | select(.app_id == "firefox") | .id]')
+
+            firefox --new-window "$@" >/dev/null 2>&1 &
+
+            id=""
+            for _ in {1..50}; do
+              id=$(niri msg --json windows |
+                jq -r --argjson before "$before" '
+                  first(.[] |
+                    select(.app_id == "firefox") |
+                    select(.id as $id | $before | index($id) | not) |
+                    .id) // empty
+                ')
+              [[ -n "$id" ]] && break
+              sleep 0.1
+            done
+
+            if [[ -z "$id" ]]; then
+              echo "Firefox window not found" >&2
+              exit 1
+            fi
+
+            niri msg action focus-window --id "$id"
+            sleep 0.3
+            wtype -M ctrl -M alt -k z -m alt -m ctrl
+          '';
+        }}/bin/niri-firefox-new-window"
+      ];
+    };
 
     # lock and suspend
     "Mod+Ctrl+Slash".spawn = ["systemctl" "suspend"];
@@ -19,20 +51,13 @@
     "Mod+V".toggle-window-floating = {};
     "Mod+Shift+V".switch-focus-between-floating-and-tiling = {};
 
-    # clipboard history
-    "Mod+Ctrl+V".spawn = [
-      "bash"
-      "-c"
-      ''
-        selection="$(${pkgs.cliphist}/bin/cliphist list | ${pkgs.wofi}/bin/wofi --dmenu)" || exit
-        [ -n "$selection" ] || exit
-        printf '%s\n' "$selection" | ${pkgs.cliphist}/bin/cliphist decode | ${pkgs.wl-clipboard}/bin/wl-copy
-      ''
-    ];
     "Mod+Space".toggle-overview = {};
     "Mod+O".toggle-overview = {};
 
+    "XF86LinkPhone".spawn = ["${pkgs.pavucontrol}/bin/pavucontrol"];
+
     # monitors
+    "XF86Display".spawn = ["${pkgs.wdisplays}/bin/wdisplays"];
     "Mod+E".focus-monitor-next = {};
     "Mod+Shift+E".move-window-to-monitor-next = {};
     "Mod+Ctrl+E".move-workspace-to-monitor-next = {};
@@ -57,15 +82,29 @@
     # screenshots
     "Print".screenshot = {};
     "Ctrl+Print".screenshot-window = {};
+    "XF86SelectiveScreenshot".screenshot = {};
+    "Ctrl+XF86SelectiveScreenshot".screenshot-window = {};
 
     # focus
     "Mod+U".spawn = [
       "${pkgs.writeShellApplication {
         name = "niri-focus-urgent";
-        runtimeInputs = [pkgs.niri pkgs.jq];
+        runtimeInputs = [pkgs.niri pkgs.jq pkgs.util-linux];
         text = builtins.readFile ./_focus_urgent.sh;
       }}/bin/niri-focus-urgent"
     ];
+    "Mod+Ctrl+U" = {
+      _props.repeat = false;
+      spawn = [
+        "${pkgs.writeShellApplication {
+          name = "niri-mark-urgent";
+          runtimeInputs = [pkgs.python3];
+          text = ''
+            exec python3 ${./_mark_urgent_after_leave.py}
+          '';
+        }}/bin/niri-mark-urgent"
+      ];
+    };
     "Mod+H".focus-column-left = {};
     "Mod+J".focus-window-or-workspace-down = {};
     "Mod+K".focus-window-or-workspace-up = {};
@@ -139,6 +178,48 @@
     "Mod+Shift+8".move-window-to-workspace = 8;
     "Mod+Shift+9".move-window-to-workspace = 9;
     "Mod+Shift+0".move-window-to-workspace = 42;
+
+    # Move the window without changing the focused workspace.
+    "Mod+Ctrl+Shift+1".move-window-to-workspace = {
+      _args = [1];
+      _props.focus = false;
+    };
+    "Mod+Ctrl+Shift+2".move-window-to-workspace = {
+      _args = [2];
+      _props.focus = false;
+    };
+    "Mod+Ctrl+Shift+3".move-window-to-workspace = {
+      _args = [3];
+      _props.focus = false;
+    };
+    "Mod+Ctrl+Shift+4".move-window-to-workspace = {
+      _args = [4];
+      _props.focus = false;
+    };
+    "Mod+Ctrl+Shift+5".move-window-to-workspace = {
+      _args = [5];
+      _props.focus = false;
+    };
+    "Mod+Ctrl+Shift+6".move-window-to-workspace = {
+      _args = [6];
+      _props.focus = false;
+    };
+    "Mod+Ctrl+Shift+7".move-window-to-workspace = {
+      _args = [7];
+      _props.focus = false;
+    };
+    "Mod+Ctrl+Shift+8".move-window-to-workspace = {
+      _args = [8];
+      _props.focus = false;
+    };
+    "Mod+Ctrl+Shift+9".move-window-to-workspace = {
+      _args = [9];
+      _props.focus = false;
+    };
+    "Mod+Ctrl+Shift+0".move-window-to-workspace = {
+      _args = [42];
+      _props.focus = false;
+    };
 
     # escape from keylocks
     "Mod+Escape" = {

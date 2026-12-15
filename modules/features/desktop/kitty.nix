@@ -1,21 +1,52 @@
 _: {
   flake.modules.homeManager.kitty = {
     config,
+    lib,
     pkgs,
     ...
-  }: {
+  }: let
+    hintAlphabet = "nlsteaihwfpuoymcdxk";
+    switchableHintAlphabet = builtins.replaceStrings ["f" "w" "p" "u" "y" "o"] ["" "" "" "" "" ""] hintAlphabet;
+    hints = "kitten hints --alphabet=${hintAlphabet} --hints-offset=0 --prefix-free --hints-text-color=red";
+    prReference = ''(?<![\w.#/-])(?:[\w.-]+)?#[0-9]+(?![\w#])'';
+    projectTerminal = pkgs.writeShellApplication {
+      name = "project-terminal";
+      runtimeInputs = [pkgs.coreutils pkgs.findutils config.programs.noctalia.package pkgs.kitty];
+      text = ''
+        project_root=${lib.escapeShellArg "${config.home.homeDirectory}/code"}
+        dotfiles_root=${lib.escapeShellArg config.dotfiles.root}
+        mapfile -d "" -t projects < <(
+          {
+            if [[ -d "$project_root" ]]; then
+              find -L "$project_root" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -print0
+            fi
+            if [[ -d "$dotfiles_root" ]]; then
+              printf '%s\0' "$dotfiles_root"
+            fi
+          } | sort -zu
+        )
+        (( ''${#projects[@]} )) || exit 0
+        choices=()
+        for index in "''${!projects[@]}"; do
+          choices+=("$(printf '%s\t%s' "''${projects[$index]@Q}" "$index")")
+        done
+        if ! selection=$(printf '%s\n' "''${choices[@]}" | noctalia dmenu --prompt 'Project ❯ '); then
+          exit 0
+        fi
+        for index in "''${!choices[@]}"; do
+          [[ "$selection" == "''${choices[$index]}" ]] || continue
+          exec kitty --directory "''${projects[$index]}"
+        done
+      '';
+    };
+  in {
     wayland.windowManager.niri.settings.binds = {
       "Mod+Return".spawn = ["${pkgs.kitty}/bin/kitty"];
-      "Mod+Ctrl+Return".spawn = [
-        "${pkgs.kitty}/bin/kitty"
-        "--app-id"
-        "kitty-agent"
-        "-o"
-        "window_title_bar_min_windows=1"
-      ];
+      "Mod+Ctrl+Return" = {
+        _props.repeat = false;
+        spawn = ["${lib.getExe projectTerminal}"];
+      };
     };
-    xdg.configFile."kitty/kitty_title_bar.py".source = ./kitty_title_bar.py;
-    xdg.configFile."kitty/kitty_agent_window.py".source = ./kitty_agent_window.py;
 
     programs.kitty = {
       enable = true;
@@ -42,10 +73,12 @@ _: {
         confirm_os_window_close = 0;
         placement_strategy = "top-left";
 
-        # Allow only agent-window and title-bar controls through remote control.
-        window_title_bar_min_windows = 0;
+        # Zero turns off tab and text dragging.
+        drag_threshold = 0;
         allow_remote_control = "password";
         remote_control_password = ''"" ${./kitty_remote_control.py}'';
+        # A per-user socket for terminal-browser. Kitty appends its PID.
+        listen_on = "unix:\${XDG_RUNTIME_DIR}/kitty";
 
         # disable ligatures at cursor
         disable_ligatures = "cursor";
@@ -126,9 +159,8 @@ _: {
       '';
       keybindings = {
         # os windows
-        "ctrl+shift+enter" = "launch --type=os-window --cwd=current";
+        "ctrl+shift+enter" = "launch --type=os-window --cwd=current --os-window-class=kitty";
         "ctrl+shift+r" = "set_window_title";
-        "ctrl+shift+t" = "kitten kitty_title_bar.py toggle";
 
         # clipboard
         "ctrl+shift+c" = "copy_to_clipboard";
@@ -148,14 +180,13 @@ _: {
         # dump output to vim
         "ctrl+shift+h" = "show_scrollback";
 
-        # paste things
-        "ctrl+shift+g" = "kitten hints --alphabet=arstgmneiowfpluyxcdh,.bjvkqz --hints-text-color=red --type hash --program -";
-        "ctrl+shift+w" = "kitten hints --alphabet=arstgmneiowfpluyxcdh,.bjvkqz --hints-text-color=red --type word --program -";
-        "ctrl+shift+f" = "kitten hints --alphabet=arstgmneiowfpluyxcdh,.bjvkqz --hints-text-color=red --type path --program -";
-
-        # urls
-        "ctrl+shift+e" = "kitten hints --alphabet=arstgmneiowfpluyxcdh,.bjvkqz --hints-text-color=red --type url --program default";
-        "ctrl+shift+u" = "kitten hints --alphabet=arstgmneiowfpluyxcdh,.bjvkqz --hints-text-color=red --type url --program default";
+        # hints
+        "ctrl+shift+w" = "${hints} --type word --program -";
+        "ctrl+shift+f" = "${hints} --type path --program -";
+        "ctrl+shift+p" = "${hints} --type regex --regex '${prReference}' --minimum-match-length=2 --program -";
+        "ctrl+shift+u" = hints;
+        "ctrl+shift+y" = "${hints} --window-title 'Copy Pi code' --customize-processing ${./kitty_pi_copy_hints.py}";
+        "ctrl+shift+space" = "kitten ${./kitty_hint_modes.py} ${switchableHintAlphabet} '${prReference}' ${./kitty_pi_copy_hints.py}";
 
         # markers
         "ctrl+shift+m" = "create_marker";

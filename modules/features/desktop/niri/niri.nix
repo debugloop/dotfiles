@@ -17,6 +17,7 @@ _: {
     nixpkgs.overlays = [
       (_final: prev: {
         niri = prev.niri.overrideAttrs (old: {
+          patches = (old.patches or []) ++ [./_continuous-scroll-stop.patch];
           postPatch =
             (old.postPatch or "")
             + ''
@@ -67,9 +68,14 @@ _: {
 
     services.greetd = {
       enable = true;
-      settings.default_session = {
-        command = "niri-session";
-        user = config.mainUser;
+      useTextGreeter = true;
+      settings = {
+        # Autologin creates a user session. The default session runs the greeter.
+        initial_session = {
+          command = "niri-session";
+          user = config.mainUser;
+        };
+        default_session.command = "${config.services.greetd.package}/bin/agreety --cmd niri-session";
       };
     };
 
@@ -226,7 +232,25 @@ _: {
         screenshot-path = "~/pictures/screenshot-%d-%m-%Y-%T.png";
       };
 
-      extraConfig = ''include "${./extra.kdl}"'';
+      extraConfig = ''
+        recent-windows {
+          debounce-ms 2000
+          open-delay-ms 500
+          binds {
+            Mod+Backspace { next-window; }
+            Mod+Shift+Backspace { previous-window; }
+            Mod+Ctrl+Backspace { next-window filter="app-id"; }
+            Mod+Tab { next-window; }
+            Mod+Shift+Tab { previous-window; }
+            Mod+Ctrl+Tab { previous-window; }
+          }
+          highlight {
+            corner-radius 12
+            active-color "#${config.colors.blue}"
+            urgent-color "#${config.colors.red}"
+          }
+        }
+      '';
     };
   };
 }

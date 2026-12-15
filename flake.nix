@@ -11,10 +11,7 @@
   inputs = {
     agenix = {
       url = "github:ryantm/agenix";
-      inputs = {
-        home-manager.follows = "home-manager";
-        nixpkgs.follows = "nixpkgs";
-      };
+      inputs.nixpkgs.follows = "nixpkgs";
     };
     agenix-rekey = {
       url = "github:oddlama/agenix-rekey";
@@ -26,14 +23,9 @@
         treefmt-nix.follows = "treefmt-nix";
       };
     };
-    dash0-flake = {
-      url = "path:/home/danieln/code/dash0-flake";
-      inputs = {
-        agenix.follows = "agenix";
-        flake-parts.follows = "flake-parts";
-        nixpkgs.follows = "nixpkgs";
-        treefmt-nix.follows = "treefmt-nix";
-      };
+    compound-engineering = {
+      url = "github:EveryInc/compound-engineering-plugin/41216b7ec84816397f7d3d621bad2373f2fca974";
+      flake = false;
     };
     disko = {
       url = "github:nix-community/disko";
@@ -66,11 +58,26 @@
         pre-commit-hooks.follows = "git-hooks-nix";
       };
     };
+    niri-firefox-router = {
+      url = "github:debugloop/niri-link-router/v0.2.3";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        pre-commit-hooks.follows = "git-hooks-nix";
+      };
+    };
     nix-index-database = {
       url = "github:Mic92/nix-index-database";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixpkgs = {url = "github:nixos/nixpkgs/nixos-unstable";};
+    noctalia = {
+      url = "github:noctalia-dev/noctalia/v5.4.1";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    pi-claude-code = {
+      url = "github:earendil-works/pi-claude-code/d5b5e04c314d3452d357174d16d10dda34daa2d2";
+      flake = false;
+    };
     terranix = {
       url = "github:terranix/terranix";
       inputs = {

@@ -15,7 +15,6 @@ The local storage mode saves deployment ciphertext in
 `secrets/rekeyed/<host>/`. Add these encrypted files to Git before a build.
 A clean checkout can then build without a hardware key.
 
-The work-flake secrets still use conventional agenix declarations.
 The infrastructure and LUKS scripts decrypt their source secrets directly.
 They do not use deployment ciphertext.
 
@@ -91,8 +90,6 @@ agenix rekey
 
 The CLI is available globally after activation and in the repository's
 development shell. Before activation, use `nix run .#agenix --`.
-The work repository keeps its own development-shell command until its
-migration.
 
 Add new deployment ciphertext to Git before a build.
 If rekeying removes obsolete ciphertext, stage those deletions too.

@@ -3,8 +3,6 @@
   inputs,
   ...
 }: {
-  flake-file.inputs.dash0-flake.url = "path:/home/danieln/code/dash0-flake";
-
   flake = {
     diskoConfigurations.delos = import ./_disko.nix {
       pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
@@ -20,29 +18,41 @@
     modules.nixos.delos = {
       config,
       inputs,
-      lib,
       ...
-    }: {
+    }: let
+      diffbanditCheckout = "${config.users.users.${config.mainUser}.home}/code/diffbandit.nvim";
+    in {
       imports =
         (with inputs.self.modules.nixos; [
           profile_base
           profile_client
           profile_development
-          hister_work
+          profile_cloud_development
+          tailscale
+          hister_client
+          niri_firefox_router
           nvidia
+          usb_c_power_recovery
         ])
         ++ [
           ./_hardware-configuration.nix
           inputs.disko.nixosModules.disko
-          inputs.dash0-flake.nixosModules.work
         ];
 
       networking.hostName = "delos";
 
+      services.usb-c-power-recovery = {
+        monitorSerialSha256 = "e3c6ed55af67dd7a151ec91d2b3298ea24c743aeb98241e235552c45bdcf9654";
+        usbHostController = "0000:00:14.0";
+        usbPortMap = {
+          port0 = 5;
+          port1 = 1;
+        };
+      };
+
       age.rekey.hostPubkey = ../../../keys/hosts/delos.pub;
 
       disko.devices = inputs.self.diskoConfigurations.delos.disko.devices;
-      fileSystems."/".options = lib.mkForce config.disko.devices.nodev."/".mountOptions;
       boot.initrd.systemd.fido2.enable = true;
       boot.initrd.luks.devices.crypt.crypttabExtraOpts = [
         "fido2-device=auto"
@@ -52,13 +62,21 @@
       # TODO: Assign a dedicated StorageBox account before enabling backups.
       backup.enable = false;
 
-      home-manager.users.${config.mainUser}.home.stateVersion = "26.11";
+      home-manager.users.${config.mainUser} = {
+        dotfiles.nvim = {inherit diffbanditCheckout;};
+        home.stateVersion = "26.11";
+        services.voxtype.settings.whisper = {
+          model = "large-v3-turbo";
+          gpu_device = 1;
+          flash_attention = true;
+        };
+      };
 
       # The swap file stays inside LUKS. Hibernation is not configured.
       swapDevices = [
         {
           device = "/nix/swapfile";
-          size = 16 * 1024;
+          size = 32 * 1024;
         }
       ];
 

@@ -1,0 +1,121 @@
+diff --git a/src/commands/config.rs b/src/commands/config.rs
+index 3df79d2..da96a49 100644
+--- a/src/commands/config.rs
++++ b/src/commands/config.rs
+@@ -1755,6 +1755,7 @@ pub fn terminal_help_text(show_current: bool) -> String {
+     lines.push("  close = \"myterm kill --id {pane_id}\"".to_string());
+     lines.push("  binary = \"myterm\"".to_string());
+     lines.push("  pane_id_env = \"MYTERM_PANE_ID\"".to_string());
++    lines.push("  close_on_exit = true   # close the window when the agent exits".to_string());
+     lines.push(String::new());
+     lines.push("Placeholders:".to_string());
+     lines.push("  {script}     = hcom-generated launch wrapper script path".to_string());
+diff --git a/src/config.rs b/src/config.rs
+index 5207ddc..f39ec54 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -1091,6 +1091,10 @@ pub fn get_merged_preset(name: &str) -> Option<MergedPreset> {
+                     .get("pane_id_env")
+                     .and_then(|v| v.as_str())
+                     .map(|s| s.to_string()),
++                close_on_exit: val
++                    .get("close_on_exit")
++                    .and_then(|v| v.as_bool())
++                    .unwrap_or(false),
+             }),
+         }
+     });
+@@ -1148,6 +1152,7 @@ pub fn get_merged_preset(name: &str) -> Option<MergedPreset> {
+                 pane_id_env: t
+                     .and_then(|t| t.pane_id_env.clone())
+                     .or_else(|| b_pane_env.map(|s| s.to_string())),
++                close_on_exit: t.is_some_and(|t| t.close_on_exit),
+             })
+         }
+     }
+@@ -1219,6 +1224,7 @@ struct TomlPresetFields {
+     open: Option<Vec<String>>,
+     close: Option<Vec<String>>,
+     pane_id_env: Option<String>,
++    close_on_exit: bool,
+ }
+ 
+ /// Fully merged terminal preset (TOML + built-in), as argument vectors.
+@@ -1235,6 +1241,8 @@ pub struct MergedPreset {
+     pub binary: Option<String>,
+     pub app_name: Option<String>,
+     pub pane_id_env: Option<String>,
++    /// Close the window when the tool exits instead of leaving a shell.
++    pub close_on_exit: bool,
+ }
+ 
+ impl MergedPreset {
+diff --git a/src/terminal.rs b/src/terminal.rs
+index 1267a35..d1093f7 100644
+--- a/src/terminal.rs
++++ b/src/terminal.rs
+@@ -1306,6 +1306,7 @@ fn launch_display_name(tool_id: Option<&str>) -> &'static str {
+ /// Create a bash script for terminal launch.
+ ///
+ /// Scripts provide uniform execution across all platforms/terminals.
++#[allow(clippy::too_many_arguments)]
+ pub fn create_bash_script(
+     script_file: &Path,
+     env: &HashMap<String, String>,
+@@ -1314,6 +1315,7 @@ pub fn create_bash_script(
+     background: bool,
+     tool_id: Option<&str>,
+     opens_new_window: bool,
++    close_on_exit: bool,
+ ) -> Result<()> {
+     let tool_name = launch_display_name(tool_id);
+ 
+@@ -1408,7 +1410,11 @@ pub fn create_bash_script(
+     }
+     writeln!(f, "{}", final_command)?;
+ 
+-    if opens_new_window {
++    if opens_new_window && close_on_exit {
++        // The preset asked for the window to close with the tool.
++        writeln!(f, "rm -f {}", shell_quote(&script_file.to_string_lossy()))?;
++        writeln!(f, "exit")?;
++    } else if opens_new_window {
+         // Clear hcom state from the interactive shell left open after the tool
+         // exits. Derive from HCOM_IDENTITY_VARS (so new identity/batch vars are
+         // covered automatically) plus the non-identity per-launch vars exported
+@@ -2528,6 +2534,8 @@ pub fn launch_terminal(
+             opens_new_window,
+         )?;
+     } else {
++        let close_on_exit = opens_new_window
++            && crate::config::get_merged_preset(&terminal_mode).is_some_and(|p| p.close_on_exit);
+         create_bash_script(
+             &script_file,
+             &final_env,
+@@ -2536,6 +2544,7 @@ pub fn launch_terminal(
+             background,
+             tool_id,
+             opens_new_window,
++            close_on_exit,
+         )?;
+     }
+ 
+@@ -3500,7 +3509,17 @@ mod tests {
+         let tmp = tempfile::tempdir().unwrap();
+         let env = HashMap::new();
+         let bash = tmp.path().join("launch.sh");
+-        create_bash_script(&bash, &env, None, "true", true, Some("claude"), false).unwrap();
++        create_bash_script(
++            &bash,
++            &env,
++            None,
++            "true",
++            true,
++            Some("claude"),
++            false,
++            false,
++        )
++        .unwrap();
+         let ps = tmp.path().join("launch.ps1");
+         create_powershell_script(&ps, &env, None, "true", true, Some("claude"), false).unwrap();
+         for var in crate::integration_spec::CLAUDE.instance_state_env {

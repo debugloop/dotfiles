@@ -29,8 +29,8 @@ return {
       directoryFilters = { "-.git" },
       gofumpt = true,
       codelenses = {
-        test = true,
-        vulncheck = true,
+        test = false,
+        vulncheck = false,
       },
       semanticTokens = true,
       staticcheck = true,

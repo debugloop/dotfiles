@@ -9,13 +9,29 @@ end
 vim.keymap.set({ "i", "c" }, "<c-bs>", "<c-w>")
 
 vim.keymap.set("n", "<c-s>", ":w<cr>", { desc = "write" })
-vim.keymap.set("n", "<leader>q", ":wqa<cr>", { desc = "write and quit all" })
 vim.keymap.set({ "n", "i" }, "<pageup>", "<c-u>", { desc = "scroll half a page up" })
 vim.keymap.set({ "n", "i" }, "<pagedown>", "<c-d>", { desc = "scroll half a page down" })
 vim.keymap.set({ "n", "i" }, "<s-pageup>", "<c-b>", { desc = "scroll a page up" })
 vim.keymap.set({ "n", "i" }, "<s-pagedown>", "<c-f>", { desc = "scroll a page down" })
-vim.keymap.set("n", "<s-left>", vim.cmd.bp, { desc = "go to previous buffer" })
-vim.keymap.set("n", "<s-right>", vim.cmd.bn, { desc = "go to next buffer" })
+local function buffer_or_diff_file(command, file_key)
+  return function()
+    local diffbandit = package.loaded["diffbandit"]
+    if diffbandit and diffbandit.is_running({ tab = vim.api.nvim_get_current_tabpage(), panel = true }) then
+      return file_key
+    end
+    return "<Cmd>" .. command .. "<CR>"
+  end
+end
+vim.keymap.set("n", "<s-left>", buffer_or_diff_file("bprevious", "[f"), {
+  expr = true,
+  remap = true,
+  desc = "Previous buffer or diff file",
+})
+vim.keymap.set("n", "<s-right>", buffer_or_diff_file("bnext", "]f"), {
+  expr = true,
+  remap = true,
+  desc = "Next buffer or diff file",
+})
 vim.keymap.set("n", "<s-down>", "J", { desc = "merge line down" })
 
 -- better up/down
@@ -120,8 +136,23 @@ vim.keymap.set("x", "K", ":m '<-2<cr>gv=gv", { silent = true, desc = "move block
 vim.keymap.set("x", "<", "<gv", { desc = "deindent and reselect" })
 vim.keymap.set("x", ">", ">gv", { desc = "indent and reselect" })
 
--- clear highlight
-vim.keymap.set({ "n" }, "<esc>", "<cmd>nohl<cr><esc>", { desc = "escape and clear search" })
+vim.keymap.set("n", "<esc>", function()
+  vim.cmd.nohlsearch()
+  vim.cmd.normal({ args = { "\027" }, bang = true })
+  local state = package.loaded["diffbandit.state"]
+  local session = state and state.sessions[vim.api.nvim_get_current_tabpage()]
+  local win = vim.api.nvim_get_current_win()
+  if
+    session
+    and not session.disposed
+    and session.file_queue
+    and session.file_queue.kind == "git"
+    and (win == session.left_win or win == session.right_win)
+    and session.focus_commit_panel_for_current_file
+  then
+    session:focus_commit_panel_for_current_file()
+  end
+end, { desc = "Clear search and focus the diff sidebar" })
 
 -- window movement
 map2("n", "<c-h>", "<c-left>", "<c-w>h", { desc = "move focus to left window" })
@@ -137,21 +168,6 @@ map2({ "i", "t" }, "<c-l>", "<c-right>", "<c-\\><c-n><c-w>l", { desc = "move foc
 
 -- window control for terminals
 vim.keymap.set({ "t" }, "<c-w>", "<c-\\><c-n><c-w>", { desc = "window control" })
-
--- clear accumulated buffers
-vim.keymap.set("n", "<leader>x", function()
-  vim.notify("Clearing buffers...")
-  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    if
-      vim.bo[bufnr].buflisted
-      and bufnr ~= vim.api.nvim_get_current_buf()
-      and (vim.fn.getbufvar(bufnr, "bufpersist") ~= 1)
-    then
-      vim.cmd("bd " .. tostring(bufnr))
-    end
-  end
-  pcall(vim.cmd.NvimTreeRefresh)
-end, { desc = "close buffers not marked as persistent" })
 
 -- banish weird default mappings
 vim.keymap.set("n", "gQ", "<nop>") -- ex mode

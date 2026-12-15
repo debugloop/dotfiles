@@ -1,5 +1,9 @@
 _: {
-  flake.modules.homeManager.colors = {lib, ...}:
+  flake.modules.homeManager.colors = {
+    config,
+    lib,
+    ...
+  }:
     with lib; let
       colorType = types.addCheck types.str (x: (builtins.match "[0-9a-fA-F]{6}" x) != null);
       themeType = mkOption {
@@ -33,11 +37,15 @@ _: {
       };
     in {
       options = {
-        themes = mkOption {type = types.attrsOf themeType;};
+        themes = mkOption {type = types.attrsOf themeType.type;};
+        colorTheme = mkOption {
+          type = types.enum (builtins.attrNames config.themes);
+          default = "kanagawa";
+        };
         colors = themeType;
       };
-      config = rec {
-        colors = lib.mkDefault themes.kanagawa;
+      config = {
+        colors = lib.mkDefault config.themes.${config.colorTheme};
         themes = {
           catppuccin = let
             rosewater = "f5e0dc"; #f5e0dc
@@ -46,7 +54,7 @@ _: {
             mauve = "cba6f7"; #cba6f7
             red = "f38ba8"; #f38ba8
             # maroon = "eba0ac"; #eba0ac
-            # peach = "fab387"; #fab387
+            peach = "fab387"; #fab387
             yellow = "f9e2af"; #f9e2af
             green = "a6e3a1"; #a6e3a1
             teal = "94e2d5"; #94e2d5
@@ -88,6 +96,8 @@ _: {
             light_bg = surface0;
             foreground = text;
             dark_fg = rosewater;
+            orange = peach;
+            inherit pink;
           };
           kanagawa = let
             sumiInk0 = "16161d"; #16161d
