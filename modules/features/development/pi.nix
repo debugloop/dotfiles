@@ -43,9 +43,6 @@
         export HCOM_DIR="$inherited_agent_dir/hcom"
       fi
       mkdir -p "$PI_CODING_AGENT_DIR"
-      if [[ "$PI_CODING_AGENT_DIR" == ${lib.escapeShellArg configDir} ]]; then
-        ${pkgs.python3}/bin/python3 ${./pi/settings.py} "$PI_CODING_AGENT_DIR" "$PI_SHARED_CONFIG_ROOT" "$PI_CONFIG_ROOT" || exit 1
-      fi
       exec ${config.programs.pi-coding-agent.package}/bin/pi "$@"
     '';
     launcher = pkgs.writeShellScriptBin "pi" ''
@@ -58,11 +55,18 @@
         ["${runtime}/bin/pi" "${config.dotfiles.hcom.command}/bin/hcom"]
         (builtins.readFile ./pi/launcher.sh)}
     '';
+    defaults = lib.recursiveUpdate (lib.importJSON ./pi/_config/settings.json) cfg.settings;
+    seed = (pkgs.formats.json {}).generate "pi-settings.json" defaults;
     checkoutLink = config.lib.file.mkOutOfStoreSymlink;
   in {
     imports = [inputs.self.modules.homeManager.hcom];
 
     options.dotfiles.pi = {
+      settings = lib.mkOption {
+        inherit ((pkgs.formats.json {})) type;
+        default = {};
+        description = "Overrides for the initial Pi settings. Lists replace shared lists.";
+      };
       overlayRoot = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
@@ -88,6 +92,12 @@
       dotfiles.pi = {inherit profileText runtime;};
       home = {
         packages = [(lib.hiPrio launcher)];
+        activation.seedPiSettings = lib.hm.dag.entryAfter ["linkGeneration"] ''
+          settings=${lib.escapeShellArg "${configDir}/settings.json"}
+          if [[ ! -e "$settings" && ! -L "$settings" ]]; then
+            run install -Dm600 ${seed} "$settings"
+          fi
+        '';
         file = {
           "${configDir}/shared-config".source = checkoutLink sharedRoot;
           "${configDir}/extensions/shared-agents" = lib.mkIf hasOverlay {

@@ -39,11 +39,8 @@
     ...
   }: {
     checks = lib.mkForce {
-      pi-extensions = pkgs.runCommand "pi-extension-tests" {nativeBuildInputs = [pkgs.nodejs pkgs.jq pkgs.python3];} ''
+      pi-extensions = pkgs.runCommand "pi-extension-tests" {nativeBuildInputs = [pkgs.nodejs pkgs.jq];} ''
         export HOME="$TMPDIR"
-        cp ${../features/development/pi/settings.py} settings.py
-        cp ${../features/development/pi/test-settings.py} test-settings.py
-        python3 test-settings.py
         export PI_PACKAGE_ROOT=${pkgs.pi-coding-agent}/lib/node_modules/pi-monorepo
         cd ${../features/development/pi/_config}/extensions
         node --import ./questionnaire/tests/host-modules.mjs --test \

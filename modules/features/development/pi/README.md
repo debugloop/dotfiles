@@ -15,11 +15,13 @@ A host can supply an optional overlay with its own settings,
 resources, and launch environment in the same install. Other hosts get the
 general setup from this directory. There is no profile selection at run time.
 
-At launch, Pi merges the shared `_config/settings.json` with the overlay's
-`settings.json`. Objects merge recursively. Arrays and scalar values in the
-overlay replace the shared values. Pi writes changes to `~/.pi/agent/settings.json`.
-These edits persist until the merged defaults change. Edit the checkout files
-for permanent changes. Overlays automatically load shared instructions.
+Home Manager merges `_config/settings.json` with `dotfiles.pi.settings` at
+evaluation time. Overlay lists replace shared lists. Activation seeds
+`~/.pi/agent/settings.json` only when missing. Pi saves preferences there.
+Promote selected changes into the defaults by hand. To reset, stop Pi,
+move the runtime file aside and reactivate Home Manager.
+
+Overlays automatically load shared instructions.
 
 The supervisor board uses
 `PI_PRIMARY_REPO` to abbreviate links to a preferred repository. By default
