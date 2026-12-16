@@ -15,6 +15,8 @@ export interface AgentFact {
 	/** hcom status context, such as `tool:bash`. */
 	context: string;
 	headless: boolean;
+	/** The name without its hcom tag: `nara` for `mide-nara`. */
+	baseName?: string;
 	/** Live hcom agents that this agent launched. Native Pi subagents do not count. */
 	children: number;
 	/** Who launched the agent's current instance, and the id of that launch event. */
@@ -66,7 +68,7 @@ function sqlList(names: Iterable<string>): string {
 export async function collectHcom(exec: Exec, sessionId: string, now: number): Promise<HcomFacts | undefined> {
 	const list = await exec("hcom", ["list", "--json"], { timeout: TIMEOUT });
 	if (list.code !== 0) return undefined;
-	let instances: Array<{ name: string; session_id?: string; status?: string; status_context?: string; headless?: boolean }>;
+	let instances: Array<{ name: string; base_name?: string; session_id?: string; status?: string; status_context?: string; headless?: boolean }>;
 	try {
 		instances = JSON.parse(list.stdout);
 	} catch {
@@ -132,6 +134,7 @@ export async function collectHcom(exec: Exec, sessionId: string, now: number): P
 			since: status === "listening" ? idleSince.get(instance.name) : turnSince.get(instance.name),
 			context: instance.status_context ?? "",
 			headless: Boolean(instance.headless),
+			...(instance.base_name ? { baseName: instance.base_name } : {}),
 			children: children.get(instance.name) ?? 0,
 			launcher: launch.get(instance.name)?.by,
 			launchId: launch.get(instance.name)?.id,

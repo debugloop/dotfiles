@@ -145,6 +145,8 @@ function linkLabel(url: string): string {
 
 interface Line {
 	agent: string;
+	/** The agent name without its hcom tag, which names the supervisor and repeats on every row. */
+	label: string;
 	children: number;
 	mode: string;
 	state: State;
@@ -159,6 +161,7 @@ function lines(board: Board, hcom: HcomFacts | undefined, drafts: Map<string, bo
 		const fact = hcom?.agents.get(row.agent);
 		return {
 			agent: row.agent,
+			label: fact?.baseName ?? row.agent,
 			children: fact?.children ?? 0,
 			mode: fact ? (fact.headless ? "headless" : "window") : "?",
 			state: agentState(fact, row.prs, drafts),
@@ -175,7 +178,7 @@ export const COLUMNS = ["Agent", "Mode", "State", "Since", "Item", "Note", "PRs"
 export function toTable(board: Board, hcom: HcomFacts | undefined, drafts: Map<string, boolean>, now: number): Table {
 	const rows: Row[] = lines(board, hcom, drafts, now).map((line) => ({
 		cells: [
-			`[${line.agent}](hcom-focus://${line.agent})${line.children ? ` (${line.children})` : ""}`,
+			`[${line.label}](hcom-focus://${line.agent})${line.children ? ` (${line.children})` : ""}`,
 			line.mode,
 			line.state,
 			line.since,
@@ -194,7 +197,7 @@ export function boardText(board: Board, hcom: HcomFacts | undefined, drafts: Map
 	if (!rows.length) return "Supervisor board: no rows.";
 	const text = rows.map((line) =>
 		[
-			`${line.agent}${line.children ? ` (${line.children})` : ""}`,
+			`${line.label}${line.children ? ` (${line.children})` : ""}`,
 			line.mode,
 			line.since ? `${line.state} ${line.since}` : line.state,
 			line.item,
@@ -204,7 +207,7 @@ export function boardText(board: Board, hcom: HcomFacts | undefined, drafts: Map
 			.filter(Boolean)
 			.join(" | "),
 	);
-	const attention = rows.filter((line) => line.state === "needs you").map((line) => line.agent);
+	const attention = rows.filter((line) => line.state === "needs you").map((line) => line.label);
 	return [
 		`Supervisor board${board.title ? ` "${board.title}"` : ""}: ${rows.length} rows.`,
 		...text.map((line) => `- ${line}`),

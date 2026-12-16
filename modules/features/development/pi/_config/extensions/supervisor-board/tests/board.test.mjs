@@ -81,6 +81,13 @@ test("a row shows mode, state word and colour, time in state, launched agents, a
 	assert.equal(table.rows[0].tone, "success");
 });
 
+test("a tagged agent shows without its tag, and its focus link keeps the full name", () => {
+	const board = applyPatches(emptyBoard(), [{ agent: "mide-nara", item: "Update docs" }], NOW);
+	const hcom = facts({ "mide-nara": agent({ baseName: "nara", status: "blocked" }) }, { self: "mide" });
+	assert.equal(toTable(board, hcom, new Map(), NOW).rows[0].cells[0], "[nara](hcom-focus://mide-nara)");
+	assert.equal(boardText(board, hcom, new Map(), NOW).split("\n").slice(1).join("\n"), "- nara | window | needs you | Update docs\nNeeds the user: nara.");
+});
+
 test("each state has Daniel's colour", () => {
 	const board = applyPatches(emptyBoard(), ["a", "b", "c", "d"].map((agent) => ({ agent, prs: [PR(1)] })), NOW);
 	const hcom = facts({ a: agent({ status: "active" }), b: agent({ status: "blocked" }), c: agent(), d: agent() });
@@ -149,7 +156,7 @@ function fakeHcom() {
 				code: 0,
 				stdout: JSON.stringify([
 					{ name: "kale", session_id: "s-kale", status: "active", status_context: "tool:bash" },
-					{ name: "rose", session_id: "s-rose", status: "listening", headless: true },
+					{ name: "rose", base_name: "rose", session_id: "s-rose", status: "listening", headless: true },
 					{ name: "logo", session_id: "s-logo", status: "active", status_context: "tool:questionnaire" },
 					{ name: "suki", session_id: "s-suki", status: "listening" },
 				]),
@@ -177,6 +184,7 @@ test("hcom facts: launcher, launched-agent count, mode, and the start of the cur
 	assert.equal(hcom.agents.get("kale").children, 2, "suki was relaunched by the user");
 	assert.deepEqual([hcom.agents.get("rose").launcher, hcom.agents.get("rose").launchId], ["kale", 1]);
 	assert.equal(hcom.agents.get("rose").headless, true);
+	assert.equal(hcom.agents.get("rose").baseName, "rose");
 	assert.equal(hcom.agents.get("rose").since, Date.parse("2026-12-11T11:50:00+00:00"), "idle: since the last idle event");
 	assert.equal(hcom.agents.get("logo").since, Date.parse("2026-12-11T11:30:00+00:00"), "working: since the turn started");
 	assert.deepEqual([...hcom.senders.keys()].sort(), ["logo", "rose"]);
