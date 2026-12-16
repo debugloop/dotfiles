@@ -1,5 +1,5 @@
 // The board model: one row per agent. The supervisor sets the item, note and PRs; hcom and GitHub give the state.
-import type { Row, Table, Tone } from "../pinned-table/index.ts";
+import type { Row, Table, Tone } from "../pin-table/index.ts";
 import type { AgentFact, HcomFacts } from "./facts.ts";
 
 /** What the supervisor sets for one agent. The extension adds the facts when it renders. */

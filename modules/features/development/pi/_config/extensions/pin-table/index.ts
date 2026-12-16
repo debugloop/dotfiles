@@ -6,12 +6,19 @@ import { Type } from "typebox";
 // Pins tables above the editor, where they stay visible while the chat scrolls.
 // The agent sends rows as data; this extension fits them to the terminal width on every render.
 // Each table has its own key, so several skills can pin tables at the same time.
+// Wrappers such as supervisor-board build their own rows and draw them with renderTable or tableWidget.
+// A wrapper in another package, which cannot import this file, emits `pin-table:show` on pi.events
+// with `{key, table}` (no table removes it). Those tables are not saved: the wrapper owns its state
+// and emits again on session_start.
+// The entry type keeps the old extension name, so tables saved before the rename still restore.
 const STATE_ENTRY = "pinned-table";
 const GAP = "  ";
 export const TONES = ["normal", "accent", "muted", "success", "warning", "error"] as const;
 export type Tone = (typeof TONES)[number];
 
 export interface Row {
+	/** Stable id for updates of single rows. Not shown. */
+	id?: string;
 	cells: string[];
 	tone?: Tone;
 	tones?: string[];
@@ -100,7 +107,22 @@ function gaps(widths: number[], width: number): string[] {
 	);
 }
 
-/** Renders a table to terminal lines at the given width. The supervisor board reuses it. */
+/**
+ * Replaces the rows whose id matches an upserted row, appends upserted rows with a new id, and drops
+ * the rows with a removed id. Rows without an id stay. Returns a new table.
+ */
+export function patchRows(table: Table, upsert: Row[] = [], remove: string[] = []): Table {
+	const gone = new Set(remove);
+	const rows = table.rows.filter((row) => row.id === undefined || !gone.has(row.id));
+	for (const row of upsert) {
+		const index = row.id === undefined ? -1 : rows.findIndex((old) => old.id === row.id);
+		if (index >= 0) rows[index] = row;
+		else rows.push(row);
+	}
+	return { ...table, rows };
+}
+
+/** Renders a table to terminal lines at the given width. Wrappers such as supervisor-board reuse it. */
 export function renderTable(table: Table, width: number, theme: Theme, border: (text: string) => string): string[] {
 	const widths = fitWidths(table, width);
 	const right = table.columns.map((name) => table.right?.includes(name) ?? false);
@@ -127,26 +149,47 @@ export function renderTable(table: Table, width: number, theme: Theme, border: (
 	return lines;
 }
 
+/** A widget factory for ctx.ui.setWidget that draws the table in the pinned-table style. */
+export function tableWidget(table: Table) {
+	return (_tui: unknown, theme: Theme) => ({
+		render: (width: number) => renderTable(table, width, theme, (text) => theme.fg("thinkingHigh", text)),
+		invalidate: () => {},
+	});
+}
+
+const rowSchema = Type.Object({
+	id: Type.Optional(Type.String({ description: "Stable row id, such as a PR or a ticket. Needed to update or remove the row later." })),
+	cells: Type.Array(Type.String()),
+	tone: Type.Optional(StringEnum(TONES)),
+	tones: Type.Optional(
+		Type.Array(Type.String(), {
+			description: "Tone per cell, in column order, such as [\"success\"] for the first cell only. Empty strings for none.",
+		}),
+	),
+});
+
+export const SHOW_EVENT = "pin-table:show";
+
 export default function (pi: ExtensionAPI) {
 	const tables = new Map<string, Table>();
+	const shown = new Map<string, Table>();
+	let ui: { hasUI: boolean; ui: any } | undefined;
 
 	function show(ctx: { hasUI: boolean; ui: any }, key: string) {
 		if (!ctx.hasUI) return;
-		const table = tables.get(key);
-		if (!table) {
-			ctx.ui.setWidget(`pinned-table:${key}`, undefined);
-			return;
-		}
-		ctx.ui.setWidget(`pinned-table:${key}`, (_tui: unknown, theme: Theme) => {
-			return {
-				render: (width: number) =>
-					renderTable(table, width, theme, (text) => theme.fg("thinkingHigh", text)),
-				invalidate: () => {},
-			};
-		});
+		const table = tables.get(key) ?? shown.get(key);
+		ctx.ui.setWidget(`pin-table:${key}`, table ? tableWidget(table) : undefined);
 	}
 
+	pi.events?.on(SHOW_EVENT, (data) => {
+		const { key, table } = data as { key: string; table?: Table };
+		if (table) shown.set(key, table);
+		else shown.delete(key);
+		if (ui) show(ui, key);
+	});
+
 	pi.on("session_start", (_event, ctx) => {
+		ui = ctx;
 		tables.clear();
 		for (const entry of ctx.sessionManager.getEntries()) {
 			if (entry.type !== "custom" || entry.customType !== STATE_ENTRY) continue;
@@ -154,7 +197,7 @@ export default function (pi: ExtensionAPI) {
 			if (table) tables.set(key, table);
 			else tables.delete(key);
 		}
-		for (const key of tables.keys()) show(ctx, key);
+		for (const key of new Set([...tables.keys(), ...shown.keys()])) show(ctx, key);
 	});
 
 	pi.registerTool({
@@ -163,7 +206,9 @@ export default function (pi: ExtensionAPI) {
 		description:
 			"Pin a compact table above the editor. It stays visible while the chat scrolls and fits the terminal width. " +
 			"Use it for a status board that changes over a long session, such as the PRs a supervisor watches. " +
-			"Call it again with the same key to replace the table, or with no columns to remove it. " +
+			"Call it again with the same key and columns to replace the table. " +
+			"To change single rows, give rows an id and later send only upsert and remove, without columns. " +
+			"A call with neither columns nor upsert nor remove removes the table. " +
 			"Cells may hold [text](url) links and **bold**. A row tone colors the whole row; tones color single cells of a row; " +
 			"valueTones color cells by their text. " +
 			"Keep it small: a few columns and one row per item. The table persists in the session.",
@@ -171,19 +216,11 @@ export default function (pi: ExtensionAPI) {
 			key: Type.String({ description: "Table id, such as 'pr-babysit'. One widget per key." }),
 			title: Type.Optional(Type.String({ description: "One line above the header." })),
 			columns: Type.Optional(Type.Array(Type.String(), { description: "Header cells. Omit to remove the table." })),
-			rows: Type.Optional(
-				Type.Array(
-					Type.Object({
-						cells: Type.Array(Type.String()),
-						tone: Type.Optional(StringEnum(TONES)),
-						tones: Type.Optional(
-							Type.Array(Type.String(), {
-								description: "Tone per cell, in column order, such as [\"success\"] for the first cell only. Empty strings for none.",
-							}),
-						),
-					}),
-				),
+			rows: Type.Optional(Type.Array(rowSchema, { description: "All rows, with columns. Replaces the table." })),
+			upsert: Type.Optional(
+				Type.Array(rowSchema, { description: "Without columns: rows that replace the rows with the same id, or are appended." }),
 			),
+			remove: Type.Optional(Type.Array(Type.String(), { description: "Without columns: ids of rows to remove." })),
 			footer: Type.Optional(Type.String({ description: "One dim line below the rows, such as 'Excluded: #N'." })),
 			flex: Type.Optional(
 				Type.String({
@@ -200,6 +237,22 @@ export default function (pi: ExtensionAPI) {
 			),
 		}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+			const patching = params.upsert !== undefined || params.remove !== undefined;
+			if (!params.columns?.length && patching) {
+				const old = tables.get(params.key);
+				if (!old) throw new Error(`No table ${params.key} to update: send columns and rows first.`);
+				let table = patchRows(old, params.upsert, params.remove);
+				for (const field of ["title", "footer", "flex", "right", "valueTones"] as const) {
+					if (params[field] !== undefined) table = { ...table, [field]: params[field] || undefined };
+				}
+				tables.set(params.key, table);
+				pi.appendEntry(STATE_ENTRY, { key: params.key, table });
+				show(ctx, params.key);
+				return {
+					content: [{ type: "text", text: `Updated table ${params.key}: ${table.rows.length} rows.` }],
+					details: {},
+				};
+			}
 			if (!params.columns?.length) {
 				tables.delete(params.key);
 				pi.appendEntry(STATE_ENTRY, { key: params.key });

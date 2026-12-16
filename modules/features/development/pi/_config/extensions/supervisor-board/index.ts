@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { renderTable, type Theme } from "../pinned-table/index.ts";
+import { tableWidget } from "../pin-table/index.ts";
 import { applyPatches, type Board, boardText, emptyBoard, restoreBoard, toTable, unseenSenders, visibleRows } from "./board.ts";
 import { collectDrafts, collectHcom, type HcomFacts } from "./facts.ts";
 
@@ -38,10 +38,7 @@ export default function (pi: ExtensionAPI) {
 			ctx.ui.setWidget(WIDGET, undefined);
 			return;
 		}
-		ctx.ui.setWidget(WIDGET, (_tui: unknown, theme: Theme) => ({
-			render: (width: number) => renderTable(table, width, theme, (text) => theme.fg("thinkingHigh", text)),
-			invalidate: () => {},
-		}));
+		ctx.ui.setWidget(WIDGET, tableWidget(table));
 	}
 
 	async function refreshHcom() {
