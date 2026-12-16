@@ -1,43 +1,71 @@
-import { parseSkillBlock, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { isViewportTUI, stripTerminalSequences, truncateToWidth, VStack, type Component } from "@earendil-works/pi-tui";
+import { SkillInvocationMessageComponent, UserMessageComponent, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { isViewportTUI, ScrollView, stripTerminalSequences, truncateToWidth, VStack, type Component } from "@earendil-works/pi-tui";
 
-type Content = string | readonly { type: string; text?: string }[];
+// Pi's document and chat containers cache the actual wrapped rows of each child.
+// Reading that layout avoids rendering the transcript again or matching text.
+type ChildLines = {
+  children: readonly Component[];
+  parts: readonly (readonly string[])[];
+  lines: readonly string[];
+};
 
-function promptLine(content: Content): string | undefined {
-  const text = typeof content === "string" ? content : content
-    .filter(part => part.type === "text").map(part => part.text).join(" ");
-  if (text.trimStart().startsWith("<hcom>")) return undefined;
-  const skill = parseSkillBlock(text);
-  const prompt = skill ? `/skill:${skill.name} ${skill.userMessage ?? ""}` : text;
-  const line = stripTerminalSequences(prompt).replace(/[\s\p{Cc}]+/gu, " ").trim();
-  return line || (typeof content !== "string" && content.some(part => part.type === "image") ? "[Image]" : undefined);
+function rendered(component: Component): ChildLines | undefined {
+  return (component as Component & { childLines?: ChildLines }).childLines;
 }
 
-function latestPrompt(ctx: ExtensionContext): string | undefined {
-  for (const entry of ctx.sessionManager.getBranch().toReversed()) {
-    if (entry.type !== "message" || entry.message.role !== "user") continue;
-    const line = promptLine(entry.message.content);
+function skillInfo(component: SkillInvocationMessageComponent) {
+  return (component as unknown as { skillBlock?: { name: string; userMessage?: string } }).skillBlock;
+}
+
+function previousPrompt(document: ChildLines, top: number): string | undefined {
+  if (top <= 0) return;
+  // The chat follows the header and loaded resources in the scroll document.
+  const last = document.children.at(-1);
+  const chat = last && rendered(last);
+  if (!chat) return;
+  let start = document.lines.length;
+  for (let i = chat.children.length - 1; i >= 0; i--) {
+    const child = chat.children[i];
+    const lines = chat.parts[i];
+    start -= lines.length;
+    if (start >= top || !lines.length) continue;
+
+    let text: string;
+    if (child instanceof UserMessageComponent) {
+      // Ignore the bottom padding, but never pin a partially visible prompt.
+      if (lines.slice(top - start).some(line => stripTerminalSequences(line).trim())) continue;
+      text = (child as unknown as { text: string }).text;
+      if (!text || text.trimStart().startsWith("<hcom>")) continue;
+      // Pi renders a skill invocation, a spacer and its user text separately.
+      const skill = chat.children[i - 2];
+      if (skill instanceof SkillInvocationMessageComponent) {
+        const skillBlock = skillInfo(skill);
+        if (skillBlock?.userMessage === text) text = `/skill:${skillBlock.name} ${text}`;
+      }
+    } else if (child instanceof SkillInvocationMessageComponent) {
+      const skillBlock = skillInfo(child);
+      if (!skillBlock || skillBlock.userMessage || start + lines.length > top) continue;
+      text = `/skill:${skillBlock.name}`;
+    } else continue;
+
+    const line = stripTerminalSequences(text).replace(/[\s\p{Cc}]+/gu, " ").trim();
     if (line) return line;
   }
 }
 
 export default function (pi: ExtensionAPI) {
-  let prompt: string | undefined;
-  let redraw: (() => void) | undefined;
-
   pi.on("session_start", (_event, ctx) => {
     if (!ctx.hasUI) return;
-    prompt = latestPrompt(ctx);
-    // The empty widget gives the pinned row the same lifetime as Pi's other widgets.
     ctx.ui.setWidget("pinned-prompt", (tui, theme) => {
       const empty = { render: () => [], invalidate() {} };
       if (!isViewportTUI(tui)) return empty;
-
-      // Pi exposes setLayoutRoot but only a protected getter for the current layout.
       const viewport = tui as typeof tui & { getMountedRoots?(): readonly Component[] };
       const original = viewport.getMountedRoots?.()[0];
-      if (!original) return empty;
+      if (!(original instanceof VStack)) return empty;
+      const scroll = original.children.find(child => child instanceof ScrollView && child.primary);
+      if (!(scroll instanceof ScrollView)) return empty;
 
+      let prompt: string | undefined;
       const row = {
         invalidate() {},
         render(width: number) {
@@ -46,30 +74,34 @@ export default function (pi: ExtensionAPI) {
           return [theme.bg("userMessageBg", theme.fg("userMessageText", line))];
         },
       };
-      const layout = new VStack([row, { component: original, basis: 0, grow: 1 }]);
+
+      // Scroll-only frames reuse cached render output. Stack visibility still runs
+      // on every layout. Observe after the transcript has updated its scrollTop.
+      let lastDocument: ChildLines | undefined;
+      let lastTop = -1;
+      const observer = new VStack([{
+        component: empty,
+        visible() {
+          const document = rendered(scroll.children[0]);
+          if (document === lastDocument && lastTop === scroll.scrollTop) return false;
+          lastDocument = document;
+          lastTop = scroll.scrollTop;
+          const next = document && previousPrompt(document, lastTop);
+          if (next !== prompt) {
+            prompt = next;
+            tui.requestRender();
+          }
+          return false;
+        },
+      }]);
+      const layout = new VStack([row, { component: original, basis: 0, grow: 1 }, { component: observer, basis: 0 }]);
       tui.setLayoutRoot(layout);
-      redraw = () => tui.requestRender();
       return {
         ...empty,
         dispose() {
-          redraw = undefined;
           if (viewport.getMountedRoots?.()[0] === layout) tui.setLayoutRoot(original);
         },
       };
     }, { placement: "belowEditor" });
-  });
-
-  pi.on("message_start", ({ message }) => {
-    if (!redraw || message.role !== "user") return;
-    const line = promptLine(message.content);
-    if (!line) return;
-    prompt = line;
-    redraw();
-  });
-
-  pi.on("session_tree", (_event, ctx) => {
-    if (!redraw) return;
-    prompt = latestPrompt(ctx);
-    redraw();
   });
 }

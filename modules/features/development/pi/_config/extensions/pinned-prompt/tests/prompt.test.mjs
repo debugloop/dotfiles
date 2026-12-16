@@ -1,18 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ScrollView, stripTerminalSequences, TuiAltScreen, visibleWidth, VStack } from "@earendil-works/pi-tui";
+import { initTheme, parseSkillBlock, SkillInvocationMessageComponent, UserMessageComponent } from "@earendil-works/pi-coding-agent";
+import { Container, ScrollView, Spacer, stripTerminalSequences, TuiAltScreen, visibleWidth, VStack } from "@earendil-works/pi-tui";
 import pinnedPrompt from "../index.ts";
 
-test("the prompt stays above the scrolling transcript and leaves the dock intact", () => {
+initTheme("dark");
+
+function harness() {
   const handlers = {};
   pinnedPrompt({ on: (name, handler) => { handlers[name] = handler; } });
   const terminal = { columns: 20, rows: 8, write() {}, hideCursor() {}, showCursor() {} };
   const tui = new TuiAltScreen(terminal);
   tui.requestRender = () => { tui.contentChanged = true; };
+  tui.requestViewRender = () => {};
   tui.stopped = false;
   tui.altScreenActive = true;
-  const lines = Array.from({ length: 30 }, (_, i) => String(i));
-  const transcript = new ScrollView({ render: () => lines, invalidate() {} }, { primary: true, follow: "end" });
+  const chat = new Container();
+  const document = new Container();
+  document.addChild(new Spacer(2));
+  document.addChild(chat);
+  const transcript = new ScrollView(document, { primary: true, follow: "end" });
   const root = new VStack([
     { component: transcript, basis: 0, grow: 1 },
     { render: () => ["editor"], invalidate() {} },
@@ -20,33 +27,82 @@ test("the prompt stays above the scrolling transcript and leaves the dock intact
   tui.setLayoutRoot(root);
   function screen() {
     tui.doRender();
-    return tui.getScreenLines().map(line => stripTerminalSequences(line).trim());
+    for (let i = 0; i < 3 && tui.contentChanged; i++) tui.doRender();
+    assert.equal(tui.contentChanged, false, "layout settles");
+    const lines = tui.getScreenLines().map(line => stripTerminalSequences(line).trim());
+    assert.equal(lines.at(-1), "editor");
+    return lines;
   }
-
-  const user = content => ({ type: "message", message: { role: "user", content } });
-  const branch = [user("first"), user("last\nquestion"), user("<hcom>peer")];
   const plain = (_, text) => text;
   let widget;
-  const ctx = {
+  handlers.session_start({}, {
     hasUI: true,
-    sessionManager: { getBranch: () => branch },
     ui: { setWidget: (_, factory) => { widget = factory(tui, { fg: plain, bg: plain }); } },
-  };
-  handlers.session_start({}, ctx);
-  assert.deepEqual(screen(), ["› last question", "24", "25", "26", "27", "28", "29", "editor"]);
-  tui.scrollToTop();
-  assert.equal(screen()[1], "0");
-  assert.equal(screen()[0], "› last question");
+  });
+  return { chat, tui, terminal, screen, root, widget };
+}
 
-  handlers.message_start(user([{ type: "text", text: "\x1b[31mhello" }, { type: "text", text: "世界世界世界世界" }]));
-  handlers.message_start(user("<hcom>peer"));
-  assert.match(screen()[0], /^› hello 世界.*…$/);
-  assert.ok(visibleWidth(screen()[0]) <= terminal.columns);
-  handlers.message_start(user('<skill name="diff" location="/tmp">\nbody\n</skill>\n\nmain'));
-  assert.equal(screen()[0], "› /skill:diff main");
-  branch.length = 0;
-  handlers.session_tree({}, ctx);
-  assert.equal(screen()[0], "0");
+test("pin the last fully scrolled-off user text, even on scroll-only frames", () => {
+  const { chat, tui, screen, root, widget } = harness();
+  chat.addChild(new UserMessageComponent("first"));
+  chat.addChild(new UserMessageComponent("second\nquestion"));
+  chat.addChild(new Spacer(15));
+  assert.equal(screen()[0], "› second question");
+  tui.scrollToTop();
+  assert.ok(!screen().some(line => line.startsWith("›")));
+  tui.scrollBy(3);
+  assert.equal(screen()[0], "first");
+  tui.scrollBy(1);
+  assert.equal(screen()[0], "› first");
+  tui.scrollBy(3);
+  assert.equal(screen()[0], "› first");
+  assert.ok(screen().includes("question"));
+  tui.scrollBy(1);
+  assert.equal(screen()[0], "› second question");
+  tui.scrollBy(-1);
+  assert.equal(screen()[0], "› first");
   widget.dispose();
   assert.equal(tui.getMountedRoots()[0], root);
+});
+
+test("follow output, ignore peer messages, truncate skills and clear on branch replacement", () => {
+  const { chat, tui, screen, terminal } = harness();
+  chat.addChild(new UserMessageComponent("earlier"));
+  chat.addChild(new Spacer(10));
+  chat.addChild(new UserMessageComponent("visible"));
+  assert.equal(screen()[0], "› earlier");
+  assert.ok(screen().includes("visible"));
+  chat.addChild(new UserMessageComponent("<hcom>peer"));
+  chat.addChild(new Spacer(10));
+  tui.requestRender();
+  assert.equal(screen()[0], "› visible");
+  const block = parseSkillBlock('<skill name="diff" location="/tmp">\nbody\n</skill>\n\n世界世界世界');
+  chat.addChild(new SkillInvocationMessageComponent(block));
+  chat.addChild(new Spacer(1));
+  chat.addChild(new UserMessageComponent(block.userMessage));
+  chat.addChild(new Spacer(10));
+  tui.requestRender();
+  assert.match(screen()[0], /^› \/skill:diff .*…$/);
+  assert.ok(visibleWidth(screen()[0]) <= terminal.columns);
+  terminal.columns = 48;
+  tui.requestRender();
+  assert.equal(screen()[0], "› /skill:diff 世界世界世界");
+  chat.clear();
+  tui.requestRender();
+  assert.ok(!screen().some(line => line.startsWith("›")));
+});
+
+test("growing the viewport brings a wrapped prompt back and releases the pinned row", () => {
+  const { chat, tui, terminal, screen } = harness();
+  chat.addChild(new UserMessageComponent("one two three four five six seven eight"));
+  chat.addChild(new Spacer(10));
+  assert.match(screen()[0], /^› one two/);
+  terminal.rows = 20;
+  tui.requestRender();
+  const expanded = screen();
+  assert.ok(!expanded.some(line => line.startsWith("›")));
+  assert.ok(expanded.some(line => line.startsWith("one two")));
+  terminal.rows = 8;
+  tui.requestRender();
+  assert.match(screen()[0], /^› one two/);
 });
