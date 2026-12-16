@@ -53,11 +53,5 @@
     "cacheWarming": true,
     "compactionCosts": true,
     "reasoningDrops": true
-  },
-  "statusBar": {
-    "badge": {
-      "foreground": "thinkingMax",
-      "background": "#43242b"
-    }
   }
 }
