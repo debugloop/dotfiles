@@ -44,7 +44,7 @@
         export PI_PACKAGE_ROOT=${pkgs.pi-coding-agent}/lib/node_modules/pi-monorepo
         cd ${../features/development/pi/_config}/extensions
         node --import ./questionnaire/tests/host-modules.mjs --test \
-          exit/tests/exit.test.mjs questionnaire/tests/questionnaire.mjs \
+          exit/tests/exit.test.mjs questionnaire/tests/questionnaire.mjs hcom-session-name/tests/hcom-session-name.test.mjs \
           pin-table/tests/pin-table.test.mjs supervisor-board/tests/board.test.mjs pinned-prompt/tests/prompt.test.mjs status-bar/tests/usage.mjs
         cd ${../features/development/pi/optional-extensions}
         node --test shared-agents/tests/shared-agents.test.mjs

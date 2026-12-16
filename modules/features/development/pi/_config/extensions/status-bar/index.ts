@@ -205,8 +205,7 @@ export function renderBar(style: Style, input: BarInput, width: number, renderBa
   const model = dim(`${input.model}/`) + levelLabel;
   const plan = limits ? limits + sep + model : model;
 
-  const prefix = input.agent ? `${input.agent} · ` : "";
-  const task = input.sessionName?.startsWith(prefix) ? input.sessionName.slice(prefix.length) : input.sessionName;
+  const task = input.sessionName;
   const defaultBadge = (agent: string) => style.bg
     ? style.bg("customMessageBg", style.fg("accent", bold(` ${agent} `)))
     : style.fg("accent", bold(agent));
