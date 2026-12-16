@@ -12,6 +12,8 @@ export interface Limits {
 
 export interface Stats {
   cost: number;
+  overageCost: number;
+  claudeLimits?: Limits;
   cacheHitPercent?: number;
   limits?: Limits;
   workedMs: number;
@@ -123,6 +125,8 @@ export function sessionStats(entries: any[], from = 0): Stats {
   let modelMs = 0;
   const tools: Array<[number, number]> = [];
   let cost = 0;
+  let overageCost = 0;
+  let lastClaudeWindows: any;
   let cacheHitPercent: number | undefined;
   entries.forEach((entry, i) => {
     const message = entry.type === "message" ? entry.message : undefined;
@@ -140,11 +144,21 @@ export function sessionStats(entries: any[], from = 0): Stats {
     const entryCost = counted ? (usage?.cost?.total ?? 0) : 0;
     cost += entryCost;
     if (message?.role !== "assistant") return;
+    if (message.provider === "claude-code") {
+      const rate = message.diagnostics?.find((d: any) => d.type === "claude-code.rate-limit")?.details;
+      if (rate?.isUsingOverage === true) overageCost += entryCost;
+      // A failed or interrupted reply may have no report. Keep the last one on this branch.
+      if (rate?.unifiedWindows) lastClaudeWindows = rate.unifiedWindows;
+    }
     const prompt = (usage?.input ?? 0) + (usage?.cacheRead ?? 0) + (usage?.cacheWrite ?? 0);
     cacheHitPercent = prompt > 0 && (usage.cacheRead > 0 || usage.cacheWrite > 0) ? (usage.cacheRead / prompt) * 100 : undefined;
   });
   const toolMs = unionMs(tools);
-  return { cost, workedMs: modelMs + toolMs, toolMs, typed, ...(cacheHitPercent === undefined ? {} : { cacheHitPercent }) };
+  const windows = [
+    { label: "5h", used: lastClaudeWindows?.five_hour?.utilization },
+    { label: "7d", used: lastClaudeWindows?.seven_day?.utilization },
+  ].filter(w => Number.isFinite(w.used)).map(w => ({ label: w.label, percent: w.used * 100 }));
+  return { cost, overageCost, ...(windows.length ? { claudeLimits: { windows } } : {}), workedMs: modelMs + toolMs, toolMs, typed, ...(cacheHitPercent === undefined ? {} : { cacheHitPercent }) };
 }
 
 function home(path: string): string {
@@ -174,7 +188,8 @@ export function renderBar(style: Style, input: BarInput, width: number, renderBa
     }
   }
   if (stats.cost > 0) {
-    usage.push(dim(money(stats.cost)));
+    const extra = stats.overageCost > 0 ? style.fg("warning", `+${money(stats.overageCost)}`) : "";
+    usage.push(dim(money(stats.cost - stats.overageCost)) + extra);
   }
   if (stats.typed > 0) usage.push(dim(`${stats.typed}↑`));
   if (stats.cacheHitPercent !== undefined && stats.cacheHitPercent < CACHE_ALERT_PERCENT)
@@ -233,7 +248,7 @@ export default function (pi: ExtensionAPI) {
       const unsubscribe = footerData.onBranchChange(() => tui.requestRender());
       let cacheKey = "";
       let agent: string | undefined;
-      let cached: Stats = { cost: 0, workedMs: 0, toolMs: 0, typed: 0 };
+      let cached: Stats = { cost: 0, overageCost: 0, workedMs: 0, toolMs: 0, typed: 0 };
       return {
         dispose() {
           unsubscribe();
@@ -252,7 +267,7 @@ export default function (pi: ExtensionAPI) {
           }
           const model = ctx.model;
           const stats = model?.provider === "openai-codex" ? { ...cached, limits: codex }
-            : { ...cached, limits: undefined };
+            : { ...cached, limits: model?.provider === "claude-code" ? cached.claudeLimits : undefined };
           const settings = pi.getSettings() as any;
           const thinking = pi.getThinkingLevel();
           const usage = ctx.getContextUsage();

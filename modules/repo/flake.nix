@@ -45,7 +45,7 @@
         cd ${../features/development/pi/_config}/extensions
         node --import ./questionnaire/tests/host-modules.mjs --test \
           exit/tests/exit.test.mjs questionnaire/tests/questionnaire.mjs \
-          supervisor-board/tests/board.test.mjs pinned-prompt/tests/prompt.test.mjs
+          supervisor-board/tests/board.test.mjs pinned-prompt/tests/prompt.test.mjs status-bar/tests/usage.mjs
         cd ${../features/development/pi/optional-extensions}
         node --test shared-agents/tests/shared-agents.test.mjs
         touch "$out"

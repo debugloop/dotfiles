@@ -5,7 +5,7 @@ import extension from "../index.ts";
 
 const settings = JSON.parse(readFileSync(new URL("../../../settings.json", import.meta.url), "utf8"));
 
-function harness(provider) {
+function harness(provider, branch = []) {
   const handlers = new Map();
   let footer;
   const model = { provider, id: settings.defaultModel, contextWindow: 500000 };
@@ -22,10 +22,10 @@ function harness(provider) {
       },
     },
     sessionManager: {
-      getEntries: () => [],
+      getEntries: () => branch,
       getLeafId: () => "leaf",
       getHeader: () => ({}),
-      getBranch: () => [],
+      getBranch: () => branch,
       getCwd: () => "/etc/nixos",
       getSessionName: () => "Usage test",
     },
@@ -80,4 +80,38 @@ test("Codex limits stay hidden for other providers and reset with the session", 
   h.ctx.model.provider = "openai-codex";
   h.emit("session_start", { reason: "reload" });
   assert.doesNotMatch(h.render(), /42%\/17%/);
+});
+
+function claudeReply(used, overage = false) {
+  return {
+    type: "message",
+    message: {
+      role: "assistant", provider: "claude-code", usage: { cost: { total: 0.25 } },
+      diagnostics: used ? [{
+        type: "claude-code.rate-limit",
+        details: {
+          isUsingOverage: overage,
+          unifiedWindows: { seven_day: { utilization: used[1] }, five_hour: { utilization: used[0] } },
+        },
+      }] : [],
+    },
+  };
+}
+
+test("Claude restores both windows, updates on replies and keeps Codex usage separate", () => {
+  const branch = [claudeReply([0.3, 0.33])];
+  const h = harness("claude-code", branch);
+  assert.match(h.render(), /30%\/33%/);
+  branch.push(claudeReply([0.45, 0.36], true), claudeReply());
+  assert.match(h.render(), /45%\/36%/);
+  assert.match(h.render(), /\$0\.50\+\$0\.25/);
+  reportLimits(h);
+  assert.doesNotMatch(h.render(), /42%\/17%/);
+  h.ctx.model.provider = "openai-codex";
+  assert.match(h.render(), /42%\/17%/);
+  assert.doesNotMatch(h.render(), /45%\/36%/);
+  h.ctx.model.provider = "claude-code";
+  assert.match(h.render(), /45%\/36%/);
+  branch.length = 0;
+  assert.doesNotMatch(h.render(), /45%\/36%/);
 });
