@@ -17,7 +17,7 @@ function skillInfo(component: SkillInvocationMessageComponent) {
   return (component as unknown as { skillBlock?: { name: string; userMessage?: string } }).skillBlock;
 }
 
-function previousPrompt(document: ChildLines, top: number): string | undefined {
+function previousPrompt(document: ChildLines, top: number, shift: number): string | undefined {
   if (top <= 0) return;
   // The chat follows the header and loaded resources in the scroll document.
   const last = document.children.at(-1);
@@ -28,12 +28,16 @@ function previousPrompt(document: ChildLines, top: number): string | undefined {
     const child = chat.children[i];
     const lines = chat.parts[i];
     start -= lines.length;
-    if (start >= top || !lines.length) continue;
+    if (!lines.length || start >= top + shift + 3) continue;
+    // Include both padding rows. A pin can move the next box up one row
+    // while following output, so check its proposed position as well.
+    if (start + lines.length > top) {
+      if (child instanceof UserMessageComponent || child instanceof SkillInvocationMessageComponent) return;
+      continue;
+    }
 
     let text: string;
     if (child instanceof UserMessageComponent) {
-      // Ignore the bottom padding, but never pin a partially visible prompt.
-      if (lines.slice(top - start).some(line => stripTerminalSequences(line).trim())) continue;
       text = (child as unknown as { text: string }).text;
       if (!text || text.trimStart().startsWith("<hcom>")) continue;
       // Pi renders a skill invocation, a spacer and its user text separately.
@@ -44,7 +48,7 @@ function previousPrompt(document: ChildLines, top: number): string | undefined {
       }
     } else if (child instanceof SkillInvocationMessageComponent) {
       const skillBlock = skillInfo(child);
-      if (!skillBlock || skillBlock.userMessage || start + lines.length > top) continue;
+      if (!skillBlock || skillBlock.userMessage) continue;
       text = `/skill:${skillBlock.name}`;
     } else continue;
 
@@ -79,14 +83,17 @@ export default function (pi: ExtensionAPI) {
       // on every layout. Observe after the transcript has updated its scrollTop.
       let lastDocument: ChildLines | undefined;
       let lastTop = -1;
+      let lastShift = -1;
       const observer = new VStack([{
         component: empty,
         visible() {
           const document = rendered(scroll.children[0]);
-          if (document === lastDocument && lastTop === scroll.scrollTop) return false;
+          const shift = scroll.isFollowingEnd && !prompt ? 1 : 0;
+          if (document === lastDocument && lastTop === scroll.scrollTop && lastShift === shift) return false;
+          lastShift = shift;
           lastDocument = document;
           lastTop = scroll.scrollTop;
-          const next = document && previousPrompt(document, lastTop);
+          const next = document && previousPrompt(document, lastTop, shift);
           if (next !== prompt) {
             prompt = next;
             tui.requestRender();

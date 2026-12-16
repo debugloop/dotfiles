@@ -45,6 +45,7 @@ function harness() {
 test("pin the last fully scrolled-off user text, even on scroll-only frames", () => {
   const { chat, tui, screen, root, widget } = harness();
   chat.addChild(new UserMessageComponent("first"));
+  chat.addChild(new Spacer(4));
   chat.addChild(new UserMessageComponent("second\nquestion"));
   chat.addChild(new Spacer(15));
   assert.equal(screen()[0], "› second question");
@@ -52,14 +53,19 @@ test("pin the last fully scrolled-off user text, even on scroll-only frames", ()
   assert.ok(!screen().some(line => line.startsWith("›")));
   tui.scrollBy(3);
   assert.equal(screen()[0], "first");
-  tui.scrollBy(1);
+  tui.scrollBy(2);
   assert.equal(screen()[0], "› first");
-  tui.scrollBy(3);
+  tui.scrollBy(1); // The next box starts on the fourth row.
   assert.equal(screen()[0], "› first");
-  assert.ok(screen().includes("question"));
+  for (let i = 0; i < 6; i++) {
+    tui.scrollBy(1);
+    assert.ok(!screen()[0].startsWith("›"), "hide through the bottom padding");
+  }
   tui.scrollBy(1);
   assert.equal(screen()[0], "› second question");
   tui.scrollBy(-1);
+  assert.ok(!screen()[0].startsWith("›"));
+  tui.scrollBy(-6);
   assert.equal(screen()[0], "› first");
   widget.dispose();
   assert.equal(tui.getMountedRoots()[0], root);
@@ -105,4 +111,19 @@ test("growing the viewport brings a wrapped prompt back and releases the pinned 
   terminal.rows = 8;
   tui.requestRender();
   assert.match(screen()[0], /^› one two/);
+});
+
+test("following output does not flicker when pinning would move a box into row three", () => {
+  const { chat, screen, tui } = harness();
+  chat.addChild(new UserMessageComponent("earlier"));
+  chat.addChild(new Spacer(10));
+  chat.addChild(new UserMessageComponent("latest"));
+  chat.addChild(new Spacer(1));
+  assert.ok(!screen()[0].startsWith("›"));
+  chat.addChild(new Spacer(5));
+  tui.requestRender();
+  assert.ok(!screen()[0].startsWith("›"));
+  chat.addChild(new Spacer(1));
+  tui.requestRender();
+  assert.equal(screen()[0], "› latest");
 });
