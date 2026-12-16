@@ -6,6 +6,11 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { clean, envelope, limits, tail, validate, writeRecord } from "./protocol.mjs";
 
+function alive(pid) {
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return error.code === "EPERM"; }
+}
+
 export class JobManager {
   /** @param {{agentDir: string, sessionId: string, cwd: string, notify?: (wake: any) => void, changed?: () => void}} options */
   constructor({ agentDir, sessionId, cwd, notify = () => {}, changed = () => {} }) {
@@ -30,11 +35,28 @@ export class JobManager {
             if (record.owner?.id !== sessionId || record.id + ".json" !== filename) continue;
             if (this.jobs.has(record.id)) continue;
             record.record_path = join(directory, filename);
-            this.jobs.set(record.id, { record, recovered: true });
+            const item = { record, recovered: true };
+            if (record.state !== "terminal" && record.pid && !alive(record.pid)) this.vanish(item);
+            this.jobs.set(record.id, item);
           } catch (error) { this.errors.push(`Unreadable job record ${filename}: ${error.message}`); }
         }
       }
     }
+  }
+
+  /**
+   * Closes a recovered record whose process is gone: its runner died before it could write a
+   * terminal record, for example after a hard kill. The record is acknowledged at once, so it
+   * neither wakes nor restarts. A live PID stays uncertain: it may be the job or a reused PID.
+   */
+  vanish(item) {
+    item.record = {
+      ...item.record, state: "terminal", delivery: "acknowledged",
+      wake: envelope(item.record, { reason: "vanished", exit_code: null, signal: null, matched_lines: 0,
+        stdout: "", stderr: `Process ${item.record.pid} was gone when a later runtime read this record`, truncated: false }),
+    };
+    try { this.save(item); }
+    catch (error) { this.errors.push(`Cannot close vanished job ${item.record.id}: ${error.message}`); }
   }
 
   list() { return [...this.jobs.values()].map(item => ({ ...item.record, recovered: item.recovered ?? false })); }

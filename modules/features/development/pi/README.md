@@ -408,7 +408,11 @@ loss. Each replacement has a new ID and belongs to the current runtime. Start
 success acknowledges the old shutdown notice; start failure preserves it.
 
 Completed, failed, timed-out, explicitly cancelled and uncertain recovered jobs
-do not restart automatically. New and forked sessions do not adopt old jobs.
+do not restart automatically. A recovered record that still says running, but
+whose process is gone, closes as `vanished` and is acknowledged: it neither
+wakes nor restarts, and cancel accepts it. A record whose PID still lives stays
+uncertain, because the PID may belong to another process now.
+New and forked sessions do not adopt old jobs.
 Legacy records without the flag remain non-restartable. Saved records from the
 former `background-watches/` directory remain readable alongside new records
 under `background-jobs/`. There is no bulk restart command.

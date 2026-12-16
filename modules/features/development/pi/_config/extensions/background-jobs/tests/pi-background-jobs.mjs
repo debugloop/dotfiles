@@ -243,6 +243,25 @@ process.stdout.write(JSON.stringify({ path: record.record_path, pid: manager.job
   assert.equal(JSON.parse(readFileSync(crashed.path)).wake.reason, "owner-lost");
   assert.ok(missing(crashed.pid));
 
+  // A record left "running" by a runner that died without a terminal record: a later runtime
+  // closes it when its PID is gone, and keeps it uncertain while the PID lives.
+  const stale = (id, pid) => {
+    const path = join(root, "background-jobs", "stale", "old-runtime", `${id}.json`);
+    mkdirSync(join(root, "background-jobs", "stale", "old-runtime"), { recursive: true });
+    writeRecord(path, { id, label: id, key: null, command: "true", owner: { kind: "pi", id: "stale" }, state: "running", pid, delivery: "none", restartable: true });
+    return path;
+  };
+  const gonePath = stale("gone", 2 ** 22 - 3);
+  stale("live", process.pid);
+  const later = new JobManager({ agentDir: root, sessionId: "stale", cwd: root });
+  managers.push(later);
+  assert.equal(later.read("gone").state, "terminal");
+  assert.equal(later.read("gone").wake.reason, "vanished");
+  assert.equal(JSON.parse(readFileSync(gonePath)).delivery, "acknowledged");
+  assert.equal(later.read("live").state, "running");
+  assert.deepEqual(later.restartCandidates(), [], "a vanished job does not restart");
+  assert.equal((await later.cancel("gone")).state, "terminal", "cancel of a vanished job no longer fails");
+
   console.log("background-jobs process, lifecycle, output and recovery tests passed");
 } finally {
   await Promise.all(managers.map(instance => instance.shutdown()));
