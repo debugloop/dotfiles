@@ -30,7 +30,7 @@ Do not address other people on the user's behalf. Give the user talking points u
 
 ## Pull requests the user authored
 
-Mark a pull request ready or request reviewers only as asked, without separate confirmation. Use GitHub or AI SDLC recommendations if the user asks for reviewers without naming anyone.
+Mark a pull request ready or request reviewers only as asked, without separate confirmation. Approval of a diff, such as "looks good to me", is not such a request. Use GitHub or AI SDLC recommendations if the user asks for reviewers without naming anyone.
 
 Post comments only on request, except for mechanical findings in bot-started threads where no other human has commented. In those threads, give a reason for rejection or cite the commit, ticket, or pull request that addresses the finding. Post a standalone reply and resolve the thread without submitting a review. End each posted comment with `_Sent by an agent._`
 

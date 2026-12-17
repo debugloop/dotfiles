@@ -53,7 +53,7 @@ A window name or Pi session name is not an hcom address.
 Start a fresh agent when you need hcom-managed stopping and window closure:
 
 ```sh
-hcom 1 pi --name <your-address> --go --terminal niri-below --dir <absolute-worktree> -- \
+hcom 1 pi --name <your-address> --tag <your-address> --go --terminal niri-below --dir <absolute-worktree> -- \
   --name <session-name> "Read your brief at <absolute-brief-path> and carry it out."
 ```
 
@@ -116,9 +116,30 @@ It uses the recorded Kitty socket and window ID.
 It does not close the caller's window. Any window an agent opened, managed or direct, also closes
 when its agent exits. A Kitty the user opened keeps its shell.
 
+## Supervising agents
+
+- Launch an agent only on the user's explicit instruction. "Worth doing" is not one. Run at most two
+  implementation agents at once unless the user says otherwise: parallel agents use up the subscription.
+- Launch with `--tag <your-address>`, as above. The agent becomes `<your-address>-<name>`, and its own
+  launches nest one level deeper. On takeover, retag without a message:
+  `hcom config -i <agent> tag <your-address>`. The agent's status bar follows from its next turn.
+  Pass `--tag` on `hcom r` and `hcom f` too. Inside an agent, the hcom wrapper drops the `HCOM_TAG`
+  the agent inherited from its own launch, so the tag must be explicit.
+- `scripts/hcom-agents.sh [--tag <tag>]` lists live agents with tag, mode, status and task (the session
+  name), headless agents included.
+- Track your agents with `board_update`, keyed by the full hcom name; the board shows the name without
+  the tag. After a retag, remove the old row and add the new name. Clear the board when no agent runs.
+- Hand over work as `--intent inform` with a brief path. hcom shows the agent's state, so expect no start
+  acknowledgement.
+- Before you restart or message an agent for a test, check `scripts/user-touched.sh` and ask the user:
+  the user may be typing in its window.
+
 ### Teardown of agents you launched
 
 A supervisor that launches agents for a task closes them when the task no longer needs them.
+An agent whose work is done, or handed to the PR babysitter, tells its supervisor and offers to exit.
+Before it exits it removes its l0cal-next instance and its background jobs. It keeps its worktree:
+the user removes old worktrees.
 
 1. Wait until the agent is idle. A report over hcom does not end its turn: it can still run tools or
    owe the user an answer in its window. Run `hcom events sub --idle <peer> --once --name <you>`,

@@ -35,7 +35,7 @@ fi
 # The helper must not act as the agent it stops; hcom would record the agent as its own launcher.
 unset HCOM_PROCESS_ID HCOM_LAUNCHED HCOM_PTY_MODE HCOM_BACKGROUND HCOM_LAUNCHED_BY HCOM_LAUNCH_BATCH_ID \
   HCOM_LAUNCH_EVENT_ID HCOM_LAUNCH_START_EVENT_ID HCOM_LAUNCHED_PRESET HCOM_INSTANCE_NAME HCOM_NAME \
-  HCOM_DIR PI_CODING_AGENT_DIR PI_PROFILE_LAUNCHER
+  HCOM_DIR HCOM_TAG PI_CODING_AGENT_DIR PI_PROFILE_LAUNCHER
 # Resolve hcom and Pi from the current install, not from the store paths the old session inherited.
 export PATH="/etc/profiles/per-user/$USER/bin:$PATH"
 
@@ -56,7 +56,8 @@ for _ in $(seq 1 900); do
 done
 ((idle >= 3)) || { say "$name did not become idle within 30 minutes"; exit 1; }
 headless=$(jq -r .headless <<<"$info")
-say "$name idle; headless=$headless"
+tag=$(jq -r '.tag // empty' <<<"$info")
+say "$name idle; headless=$headless tag=${tag:-none}"
 
 # Record the workspace of the agent's Kitty window while it still exists.
 # The hcom window wrapper reads the placement by the agent's base name, without its tag.
@@ -92,10 +93,12 @@ for _ in $(seq 1 30); do [[ -z "$(agent)" ]] && break; sleep 1; done
 [[ -z "$(agent)" ]] || { say "$name still runs after kill"; rm -f -- "$placement_file"; exit 1; }
 say "stopped; resuming"
 
-if ! hcom r "$name" --go "${mode[@]}"; then
+tag_args=()
+[[ -n "$tag" ]] && tag_args=(--tag "$tag")
+if ! hcom r "$name" --go "${tag_args[@]}" "${mode[@]}"; then
   rm -f -- "$placement_file"
   say "resume failed; trying headless so $name is not lost"
-  hcom r "$name" --go --headless || { say "headless resume failed too; run: hcom r $name"; exit 1; }
+  hcom r "$name" --go "${tag_args[@]}" --headless || { say "headless resume failed too; run: hcom r $name"; exit 1; }
 fi
 for _ in $(seq 1 60); do
   info=$(agent)

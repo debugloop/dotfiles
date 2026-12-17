@@ -70,6 +70,7 @@ in {
     '';
 
     presetsFile = (pkgs.formats.toml {}).generate "hcom-presets.toml" {
+      launch.notes = builtins.readFile ./pi/hcom-notes.md;
       terminal.presets =
         (pkgs.lib.genAttrs [
             "niri-here"
@@ -107,6 +108,10 @@ in {
         install_bus="$HCOM_DIR"
         unset "''${!HCOM_@}"
         export HCOM_DIR="$install_bus"
+      fi
+      # Inside an agent, HCOM_TAG is the tag the agent itself was launched with; hcom would put it on every agent it launches or resumes.
+      if [[ -n "''${HCOM_PROCESS_ID:-}" ]]; then
+        unset HCOM_TAG
       fi
       launcher="$(command -v pi)"
       if [[ -n "$launcher" ]]; then

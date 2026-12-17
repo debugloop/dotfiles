@@ -1,4 +1,4 @@
-"""Install managed terminal presets without replacing the user's hcom settings."""
+"""Install the managed terminal presets and bootstrap notes without replacing the user's other hcom settings."""
 
 import fcntl
 import os
@@ -24,6 +24,7 @@ with Path(f"{config_path}.lock").open("a") as lock:
         document = tomlkit.parse(source)
     except tomlkit.exceptions.ParseError:
         raise SystemExit("Cannot install hcom presets: config.toml contains invalid TOML.") from None
+    document.setdefault("launch", tomlkit.table())["notes"] = managed["launch"]["notes"]
     terminal = document.setdefault("terminal", tomlkit.table())
     installed = terminal.setdefault("presets", tomlkit.table())
     for name, preset in presets.items():
