@@ -216,6 +216,7 @@ function host() {
 	const widgets = new Map();
 	const { exec, calls } = fakeHcom();
 	supervisorBoard({
+		events: { emit: (channel, { key, table }) => { assert.equal(channel, "pin-table:show"); widgets.set(key, table); } },
 		registerTool: (tool) => tools.set(tool.name, tool),
 		on: (name, handler) => handlers.set(name, handler),
 		appendEntry: (customType, data) => entries.push({ type: "custom", customType, data: structuredClone(data) }),
@@ -223,7 +224,7 @@ function host() {
 	});
 	const ctx = {
 		hasUI: true,
-		ui: { setWidget: (key, factory) => widgets.set(key, factory) },
+		ui: {},
 		sessionManager: { getEntries: () => entries, getSessionId: () => "s-kale" },
 	};
 	return { tools, handlers, entries, widgets, ctx, calls };

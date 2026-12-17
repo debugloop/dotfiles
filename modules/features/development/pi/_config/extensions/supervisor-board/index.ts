@@ -1,13 +1,12 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { tableWidget } from "../pin-table/index.ts";
+import { SHOW_EVENT } from "../pin-table/index.ts";
 import { applyPatches, type Board, boardText, emptyBoard, restoreBoard, toTable, unseenSenders, visibleRows } from "./board.ts";
 import { collectDrafts, collectHcom, type HcomFacts } from "./facts.ts";
 
 // A supervisor's view of its hcom agents: one row per agent.
 // The supervisor sets the item, note and PRs; the extension keeps the state and mode current.
 const ENTRY = "supervisor-board";
-const WIDGET = "supervisor-board";
 export const HCOM_INTERVAL_MS = 30_000;
 export const PR_INTERVAL_MS = 5 * 60_000;
 
@@ -34,11 +33,7 @@ export default function (pi: ExtensionAPI) {
 	function render() {
 		if (!ctx?.hasUI) return;
 		const table = toTable(board, hcom, drafts, Date.now());
-		if (!table.rows.length && !board.title) {
-			ctx.ui.setWidget(WIDGET, undefined);
-			return;
-		}
-		ctx.ui.setWidget(WIDGET, tableWidget(table));
+		pi.events.emit(SHOW_EVENT, { key: ENTRY, table: table.rows.length || board.title ? table : undefined });
 	}
 
 	async function refreshHcom() {

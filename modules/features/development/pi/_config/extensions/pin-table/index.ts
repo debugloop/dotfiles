@@ -6,8 +6,7 @@ import { Type } from "typebox";
 // Pins tables above the editor, where they stay visible while the chat scrolls.
 // The agent sends rows as data; this extension fits them to the terminal width on every render.
 // Each table has its own key, so several skills can pin tables at the same time.
-// Wrappers such as supervisor-board build their own rows and draw them with renderTable or tableWidget.
-// A wrapper in another package, which cannot import this file, emits `pin-table:show` on pi.events
+// Board extensions emit `pin-table:show` on pi.events
 // with `{key, table}` (no table removes it). Those tables are not saved: the wrapper owns its state
 // and emits again on session_start.
 // The entry type keeps the old extension name, so tables saved before the rename still restore.
@@ -149,10 +148,11 @@ export function renderTable(table: Table, width: number, theme: Theme, border: (
 	return lines;
 }
 
-/** A widget factory for ctx.ui.setWidget that draws the table in the pinned-table style. */
-export function tableWidget(table: Table) {
+// Pi moves a replaced widget to the end. Render all tables in one widget so polling
+// either board cannot move it past the other one.
+function tableWidget(tables: Table[]) {
 	return (_tui: unknown, theme: Theme) => ({
-		render: (width: number) => renderTable(table, width, theme, (text) => theme.fg("thinkingHigh", text)),
+		render: (width: number) => tables.flatMap((table) => renderTable(table, width, theme, (text) => theme.fg("thinkingHigh", text))),
 		invalidate: () => {},
 	});
 }
@@ -175,17 +175,24 @@ export default function (pi: ExtensionAPI) {
 	const shown = new Map<string, Table>();
 	let ui: { hasUI: boolean; ui: any } | undefined;
 
-	function show(ctx: { hasUI: boolean; ui: any }, key: string) {
+	function show(ctx: { hasUI: boolean; ui: any }) {
 		if (!ctx.hasUI) return;
-		const table = tables.get(key) ?? shown.get(key);
-		ctx.ui.setWidget(`pin-table:${key}`, table ? tableWidget(table) : undefined);
+		const ordered = [...tables.values()];
+		for (const [key, table] of shown) {
+			if (key !== "pr-board" && key !== "supervisor-board") ordered.push(table);
+		}
+		for (const key of ["pr-board", "supervisor-board"]) {
+			const table = shown.get(key);
+			if (table) ordered.push(table);
+		}
+		ctx.ui.setWidget("pin-tables", ordered.length ? tableWidget(ordered) : undefined);
 	}
 
 	pi.events?.on(SHOW_EVENT, (data) => {
 		const { key, table } = data as { key: string; table?: Table };
 		if (table) shown.set(key, table);
 		else shown.delete(key);
-		if (ui) show(ui, key);
+		if (ui) show(ui);
 	});
 
 	pi.on("session_start", (_event, ctx) => {
@@ -197,7 +204,7 @@ export default function (pi: ExtensionAPI) {
 			if (table) tables.set(key, table);
 			else tables.delete(key);
 		}
-		for (const key of new Set([...tables.keys(), ...shown.keys()])) show(ctx, key);
+		show(ctx);
 	});
 
 	pi.registerTool({
@@ -213,7 +220,7 @@ export default function (pi: ExtensionAPI) {
 			"valueTones color cells by their text. " +
 			"Keep it small: a few columns and one row per item. The table persists in the session.",
 		parameters: Type.Object({
-			key: Type.String({ description: "Table id, such as 'pr-babysit'. One widget per key." }),
+			key: Type.String({ description: "Table id, such as 'pr-babysit'. One table per key." }),
 			title: Type.Optional(Type.String({ description: "One line above the header." })),
 			columns: Type.Optional(Type.Array(Type.String(), { description: "Header cells. Omit to remove the table." })),
 			rows: Type.Optional(Type.Array(rowSchema, { description: "All rows, with columns. Replaces the table." })),
@@ -247,7 +254,7 @@ export default function (pi: ExtensionAPI) {
 				}
 				tables.set(params.key, table);
 				pi.appendEntry(STATE_ENTRY, { key: params.key, table });
-				show(ctx, params.key);
+				show(ctx);
 				return {
 					content: [{ type: "text", text: `Updated table ${params.key}: ${table.rows.length} rows.` }],
 					details: {},
@@ -256,7 +263,7 @@ export default function (pi: ExtensionAPI) {
 			if (!params.columns?.length) {
 				tables.delete(params.key);
 				pi.appendEntry(STATE_ENTRY, { key: params.key });
-				show(ctx, params.key);
+				show(ctx);
 				return { content: [{ type: "text", text: `Removed table ${params.key}.` }], details: {} };
 			}
 			const table: Table = {
@@ -270,7 +277,7 @@ export default function (pi: ExtensionAPI) {
 			};
 			tables.set(params.key, table);
 			pi.appendEntry(STATE_ENTRY, { key: params.key, table });
-			show(ctx, params.key);
+			show(ctx);
 			return {
 				content: [{ type: "text", text: `Pinned table ${params.key}: ${table.rows.length} rows.` }],
 				details: {},

@@ -21,7 +21,7 @@ Apply the pending-review rule to `ce-resolve-pr-feedback`. This overrides the sk
 
 ## Reviews of other people's pull requests
 
-Use `ce-code-review` for one-off reviews. If the user asks for a report only, do not create GitHub drafts. Otherwise, save findings at the relevant lines in a single pending review, even if the review skill returns only a report. Draft mechanical findings as conventional review comments with evidence. For architecture, taste, and other discussion, use bullet-only talking points in the draft. The user writes those comments and decides whether to approve or request changes. Leave the review unsubmitted.
+Use `ce-code-review` for one-off reviews. If the user asks for a report only, do not create GitHub drafts. Otherwise, save findings at the relevant lines in a single pending review, even if the review skill returns only a report. Draft mechanical findings as conventional review comments with evidence. For architecture, taste, and other discussion, draft talking points under the heading `#### 💬 Talking points: write this one yourself (<topic>)`, with three bold sections: **Explainer (what is going on)** for the mechanism in plain words, **Why it matters** for the consequence and the rule behind it, and **Points to make** as bullets with options and severity. Check every claim against the PR head before saving. Before you change a draft that already exists, fetch its current body. If it differs from your last version, the user owns it: report, do not overwrite. The user writes those comments and decides whether to approve or request changes. Leave the review unsubmitted.
 
 ## Agents and windows
 

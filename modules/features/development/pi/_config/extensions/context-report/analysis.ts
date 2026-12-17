@@ -117,8 +117,17 @@ export function formatReport(report: Report, expanded: boolean): string[] {
   for (const group of groups) {
     const scopes = [group.setup && `setup ${k(group.setup)}`, group.project && `project ${k(group.project)}`].filter(Boolean);
     lines.push(`${group.group.padEnd(width)}  ${k(group.setup + group.project).padStart(7)}  ${group.count} × ${scopes.join(", ")}`);
-    if (!expanded) continue;
+    if (!expanded && group.group !== "Skills") continue;
     const members = report.parts.filter((part) => part.group === group.group).sort((a, b) => b.tokens - a.tokens);
+    if (!expanded) {
+      for (const scope of ["setup", "project"]) {
+        const skills = members.filter((part) => part.scope === scope);
+        if (!skills.length) continue;
+        lines.push(`    ${scope === "setup" ? "Setup" : "Project"} skills (${skills.length})`);
+        for (const part of skills) lines.push(`    ${k(part.tokens).padStart(7)}  ${part.label}`);
+      }
+      continue;
+    }
     for (const part of members) lines.push(`    ${k(part.tokens).padStart(7)}  ${part.scope === "project" ? "P" : " "} ${part.label}`);
   }
   if (!expanded) lines.push("", "Expand the entry for each part. P marks project parts.");

@@ -441,8 +441,8 @@ test("a user prompt clears finished rows, not running rows or saved results", as
   await ready;
   await h.emit("input", { source: "interactive", text: "next user prompt" });
   const rows = h.widgets.get("subagents")(null, { fg: (_color, text) => text }).render(200);
-  assert.equal(rows[0], "● Agents");
-  assert.ok(rows.some(line => line.startsWith("● Running fixture · ")));
+  assert.equal(rows[0], "▶ Agents");
+  assert.ok(rows.some(line => line.startsWith("▶ Running fixture · ")));
   assert.ok(rows.every(line => !line.includes("Finished fixture")));
   assert.equal((await h.finish(finished.id)).details.status, "completed");
   h.state.held.get("hold:visible")();

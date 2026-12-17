@@ -48,7 +48,7 @@ export function buildReport(pi: ExtensionAPI, ctx: ExtensionCommandContext): Rep
         name: skill.name,
         description: skill.description,
         filePath: skill.filePath,
-        scope: sourceScope(skill.sourceInfo.scope),
+        scope: skill.sourceInfo.source === "extension:claude-project-skills" ? "project" : sourceScope(skill.sourceInfo.scope),
         hidden: skill.disableModelInvocation,
       })),
       sections: options.sections,

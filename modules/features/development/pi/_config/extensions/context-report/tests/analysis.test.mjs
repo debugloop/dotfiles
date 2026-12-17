@@ -66,3 +66,27 @@ test("the report names totals and the measured first request", () => {
   assert.match(text, /P \/repo\/AGENTS\.md/);
   assert.match(text, /Tools: builtin/);
 });
+
+test("compact report shows all visible skills per scope in descending cost order", () => {
+  const data = inputs();
+  for (const scope of ["setup", "project"]) {
+    for (const size of [2, 4, 1, 3]) {
+      data.skills.push({
+        name: `${scope}-${size}`,
+        description: "x".repeat(size * 1000 + (scope === "project" ? 5000 : 0)),
+        filePath: "/skill",
+        scope,
+        hidden: false,
+      });
+    }
+  }
+  const report = analyzeContext(data);
+  const compact = formatReport(report, false).join("\n");
+  const expanded = formatReport(report, true).join("\n");
+  for (const scope of ["setup", "project"]) {
+    assert.deepEqual(compact.match(new RegExp(`${scope}-[1-4]`, "g")), [4, 3, 2, 1].map((size) => `${scope}-${size}`));
+    assert.ok(expanded.includes(`${scope}-1`));
+  }
+  assert.doesNotMatch(compact, /manual-only/);
+  assert.match(compact, /Setup skills .*setup-1.*Project skills .*project-1/s);
+});

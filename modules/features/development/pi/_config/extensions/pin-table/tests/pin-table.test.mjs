@@ -41,9 +41,9 @@ test("pin_table updates single rows, restores them in a new session, and removes
 	assert.equal(entries.at(-1).customType, "pinned-table", "the entry type stays readable by older sessions");
 	widgets.clear();
 	handlers.get("session_start")({}, ctx);
-	assert.ok(widgets.get("pin-table:t"), "restored after reload");
+	assert.ok(widgets.get("pin-tables"), "restored after reload");
 	await pin({ key: "t" });
-	assert.equal(widgets.get("pin-table:t"), undefined);
+	assert.equal(widgets.get("pin-tables"), undefined);
 });
 
 test("another extension shows and removes a table over the event bus, without a saved entry", () => {
@@ -61,8 +61,23 @@ test("another extension shows and removes a table over the event bus, without a 
 	listeners.get("pin-table:show")({ key: "pr-board", table: { columns: ["A"], rows: [row("1", "x")] } });
 	assert.equal(widgets.size, 0, "no UI before the session starts");
 	handlers.get("session_start")({}, ctx);
-	assert.ok(widgets.get("pin-table:pr-board"));
+	const emit = listeners.get("pin-table:show");
+	const update = (key, title) => emit({ key, table: { title, columns: ["A"], rows: [row("1", "x")] } });
+	const titles = () => {
+		const theme = { fg: (_, text) => text, bold: (text) => text };
+		return widgets.get("pin-tables")(null, theme).render(80).filter((line) => line.startsWith("Board"));
+	};
+	update("supervisor-board", "Board agents");
+	update("generic", "Board generic");
+	update("pr-board", "Board PRs");
+	assert.deepEqual(titles(), ["Board generic", "Board PRs", "Board agents"]);
+	update("supervisor-board", "Board agents updated");
+	update("generic", "Board generic updated");
+	assert.deepEqual(titles(), ["Board generic updated", "Board PRs", "Board agents updated"]);
+	emit({ key: "supervisor-board" });
+	emit({ key: "generic" });
+	assert.deepEqual(titles(), ["Board PRs"]);
 	listeners.get("pin-table:show")({ key: "pr-board" });
-	assert.equal(widgets.get("pin-table:pr-board"), undefined);
+	assert.equal(widgets.get("pin-tables"), undefined);
 	assert.equal(entries.length, 0);
 });

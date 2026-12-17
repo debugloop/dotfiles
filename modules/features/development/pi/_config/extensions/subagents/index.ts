@@ -25,7 +25,7 @@ type Job = Record & {
 };
 const recordType = "local-subagent";
 const self = realpathSync(fileURLToPath(import.meta.url));
-const statusIcons = { running: ["accent", "●"], completed: ["success", "✓"], error: ["error", "✗"], cancelled: ["dim", "■"] } as const;
+const statusIcons = { running: ["accent", "▶"], completed: ["success", "✓"], error: ["error", "✗"], cancelled: ["dim", "■"] } as const;
 
 function formatTokens(count: number): string {
   if (count >= 1e6) return `${(count / 1e6).toFixed(1)}M token`;
@@ -85,7 +85,7 @@ export default function (pi: ExtensionAPI) {
       widgetTui = tui;
       return {
         render(width: number) {
-          const heading = theme.fg(active.length ? "accent" : "dim", `${active.length ? "●" : "○"} Agents`) + (selected ? theme.fg("dim", " · ↑/↓ select · Enter transcript · Esc back") : "");
+          const heading = theme.fg(active.length ? "accent" : "dim", `${active.length ? statusIcons.running[1] : "○"} Agents`) + (selected ? theme.fg("dim", " · ↑/↓ select · Enter transcript · Esc back") : "");
           return [heading, ...[...active, ...finished].map(job => {
             const duration = `${(((job.completedAt ?? Date.now()) - job.startedAt) / 1000).toFixed(1)}s`;
             const stats = [job.tokens ? formatTokens(job.tokens) : "", formatCost(job.cost), duration, job.activity].filter(Boolean).join(" · ");
