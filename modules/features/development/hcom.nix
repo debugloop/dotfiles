@@ -21,6 +21,7 @@ _: let
         (old.patches or [])
         ++ [
           ./pi/hcom-close-window-on-exit.patch
+          ./pi/hcom-placeholder-subscriptions.patch
           ./pi/hcom-resume-in-terminal.patch
         ];
 
