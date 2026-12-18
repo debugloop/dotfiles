@@ -22,25 +22,34 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-      - name: Update and verify pins
-        run: nix develop --command bash -ec 'tack update && tack verify --base HEAD'
-
-      - name: Publish lock changes and enable auto-merge
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: automation/tack
+      - name: Update, verify and format with the new pins
+        id: pins
         run: |
-          git diff --exit-code -- .tack/pins.toml .tack/default.nix
-          if git diff --quiet -- .tack/pins.lock.json; then
+          nix develop --command bash -ec 'tack update && tack verify --base HEAD'
+          git diff --exit-code HEAD -- . ':(exclude).tack/pins.lock.json'
+          if git diff --quiet HEAD -- .tack/pins.lock.json; then
             echo "Pins are current."
             exit 0
           fi
 
+          # Refresh the commit hook too, so it uses the same formatter as CI.
+          nix develop --command nix fmt
+          git add -u -- .tack/pins.lock.json '*.nix' '*.md' '*.lua' ':(exclude).tack/default.nix'
+          git diff --exit-code
+          git diff --cached --check
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish update and enable auto-merge
+        if: steps.pins.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: automation/tack
+        run: |
           gh auth setup-git
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$BRANCH"
-          git commit -m 'Update Tack pins' -- .tack/pins.lock.json
+          git commit -m 'Update Tack pins and apply formatting'
           previous=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
           git push --force-with-lease="refs/heads/$BRANCH:$previous" origin "HEAD:refs/heads/$BRANCH"
 
