@@ -16,13 +16,8 @@
 
   systems = ["x86_64-linux"];
 
-  # treefmt and git-hooks also contribute checks by default.
-  perSystem = {
-    lib,
-    pkgs,
-    ...
-  }: {
-    checks = lib.mkForce {
+  perSystem = {pkgs, ...}: {
+    checks = {
       pi-extensions = pkgs.runCommand "pi-extension-tests" {nativeBuildInputs = [pkgs.nodejs pkgs.jq];} ''
         export HOME="$TMPDIR"
         export PI_PACKAGE_ROOT=${pkgs.pi-coding-agent}/lib/node_modules/pi-monorepo

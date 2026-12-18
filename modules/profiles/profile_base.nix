@@ -7,6 +7,7 @@ _: {
       coretools
       fish
       nix
+      substituters
       nvim
       terminal_browser
 

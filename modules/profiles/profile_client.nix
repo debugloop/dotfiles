@@ -22,7 +22,6 @@ _: {
       networkmanager
       niri
       noctalia
-      substituters
       sudo_u2f
       printing
       theme
