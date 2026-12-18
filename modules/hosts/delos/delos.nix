@@ -27,7 +27,8 @@
           profile_base
           profile_client
           profile_development
-          profile_cloud_development
+          build_tools
+          mise
           tailscale
           hister_client
           niri_firefox_router
@@ -63,6 +64,13 @@
       backup.enable = false;
 
       home-manager.users.${config.mainUser} = {
+        imports = with inputs.self.modules.homeManager; [
+          build_tools
+          bun
+          mise
+          uv
+        ];
+
         dotfiles.nvim = {inherit diffbanditCheckout;};
         home.stateVersion = "26.11";
         services.voxtype.settings.whisper = {
