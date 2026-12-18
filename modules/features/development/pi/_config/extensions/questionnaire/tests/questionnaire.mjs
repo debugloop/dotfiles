@@ -28,28 +28,58 @@ const question = {
     { value: "large", label: "Large", description: "Several related changes." },
   ],
 };
-function tool() {
+function tool(api = {}) {
   const tools = [];
-  questionnaire({ registerTool: definition => tools.push(definition) });
+  questionnaire({ registerTool: definition => tools.push(definition), ...api });
   assert.deepEqual(tools.map(definition => definition.name), ["questionnaire"]);
   return tools[0];
 }
-async function interact(questions, run) {
-  return tool().execute("test", { questions }, undefined, undefined, {
-    mode: "tui",
-    ui: {
-      custom: factory => new Promise(resolve => {
-        const component = factory({ requestRender() {}, terminal: { rows: 40, columns: 80 } }, theme, {}, resolve);
-        run(component);
-      }),
+/** A TUI context with the question panel's surface: widgets, focus, raw input and the editor text. */
+function fakeUi() {
+  const editor = { getText: () => ui.editorText };
+  const ui = {
+    editorText: "",
+    widget: undefined,
+    listeners: new Set(),
+    focused: editor,
+    editor,
+    tui: {
+      requestRender() {},
+      terminal: { rows: 40, columns: 80 },
+      getFocusedComponent: () => ui.focused,
+      setFocus(component) {
+        if (ui.focused && "focused" in ui.focused) ui.focused.focused = false;
+        ui.focused = component;
+        if (component && "focused" in component) component.focused = true;
+      },
     },
-  });
+    setWidget(_key, factory) { ui.widget = factory ? factory(ui.tui, theme) : undefined; },
+    onTerminalInput(handler) { ui.listeners.add(handler); return () => ui.listeners.delete(handler); },
+    getEditorText: () => ui.editorText,
+    /** Sends a key the way the terminal does: raw listeners first, then the focused component. */
+    press(data) {
+      for (const listener of ui.listeners) if (listener(data)?.consume) return;
+      ui.focused?.handleInput?.(data);
+    },
+  };
+  return ui;
+}
+async function interact(questions, run) {
+  const ui = fakeUi();
+  const pending = tool().execute("test", { questions, wait: true }, undefined, undefined, { mode: "tui", ui });
+  assert.equal(ui.focused, ui.widget, "a blocking call focuses the panel");
+  run(ui.widget);
+  const result = await pending;
+  assert.equal(ui.widget, undefined, "the panel closes with its last batch");
+  assert.equal(ui.focused, ui.editor, "focus returns to the editor");
+  return result;
 }
 
 test("registers questionnaire with the example's question schema", () => {
   const definition = tool();
   assert.ok(definition.parameters.properties.questions);
   assert.equal(definition.executionMode, "sequential");
+  assert.equal(definition.parameters.properties.wait.type, "boolean");
   assert.ok(definition.promptGuidelines.every(line => line.includes("questionnaire")));
   assert.equal(definition.parameters.properties.questions.items.properties.options.items.properties.label.type, "string");
 });
@@ -240,8 +270,8 @@ test("a batch requires review before it submits", async () => {
   assert.equal(result.details.cancelled, false);
 });
 
-test("Escape cancels without recording an answer", async () => {
-  const result = await interact([question], component => component.handleInput("\x1b"));
+test("Ctrl+C cancels without recording an answer", async () => {
+  const result = await interact([question], component => component.handleInput("\x03"));
   assert.equal(result.details.cancelled, true);
   assert.deepEqual(result.details.answers, []);
 });
@@ -274,8 +304,161 @@ test("renders Markdown before the choices and in the custom answer editor", asyn
 test("long Unicode prompts and descriptions fit a narrow terminal", async () => {
   await interact([{ ...question, prompt: "選択してください。".repeat(8) }], component => {
     for (const line of component.render(24)) assert.ok(visibleWidth(line) <= 24, line);
-    component.handleInput("\x1b");
+    component.handleInput("\x03");
   });
+});
+
+/** A non-blocking call: returns the tool result, the fake UI and the sent answer messages. */
+async function ask(questions, { ui = fakeUi(), sent = [], definition } = {}) {
+  definition ??= tool({ sendMessage: (message, options) => sent.push({ message, options }) });
+  const result = await definition.execute("test", { questions }, undefined, undefined, { mode: "tui", ui });
+  return { result, ui, sent, definition };
+}
+
+test("a call returns at once and the answer arrives later as a steering message", async () => {
+  const { result, ui, sent } = await ask([question]);
+  assert.equal(result.details.pending, true);
+  assert.match(result.content[0].text, /arrives later as a message/);
+  assert.equal(ui.focused, ui.widget, "the panel takes focus");
+  assert.deepEqual(sent, []);
+  ui.press("\x1b[B");
+  ui.press("\r");
+  assert.equal(ui.widget, undefined);
+  assert.equal(ui.focused, ui.editor);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].options, { deliverAs: "steer", triggerTurn: true });
+  assert.equal(sent[0].message.customType, "questionnaire-answer");
+  assert.match(sent[0].message.content, /user selected: 2\. Large/);
+  assert.equal(sent[0].message.details.answers[0].value, "large");
+});
+
+test("without focus the panel shows one line per question; Left enters it only from an empty editor", async () => {
+  const sent = [];
+  const definition = tool({ sendMessage: message => sent.push(message) });
+  const ui = fakeUi();
+  ui.editorText = "draft";
+  await ask([question], { ui, sent, definition });
+  await ask([{ ...question, id: "priority", label: "Priority", prompt: "## Which priority?\n\nLong explanation." }], { ui, sent, definition });
+  assert.equal(ui.focused, ui.editor, "a typing user keeps the editor");
+  const compact = ui.widget.render(40).map(line => stripVTControlCharacters(line));
+  assert.deepEqual(compact.map(line => line.trimEnd()), [" [?] Q1 Which scope?", " [?] Priority Which priority?", " Left in an empty editor answers"]);
+  for (const line of compact) assert.ok(visibleWidth(line) <= 40, line);
+  ui.press("\x1b[D");
+  assert.equal(ui.focused, ui.editor);
+  ui.press("\x1b[A");
+  ui.editorText = "";
+  ui.press("\x1b[A");
+  assert.equal(ui.focused, ui.editor, "Up keeps the prompt history");
+  ui.press("\x1b[D");
+  assert.equal(ui.focused, ui.widget);
+  assert.match(ui.widget.render(80).join("\n"), /Which scope\?[\s\S]*1\. Small/);
+  ui.press("\x1b");
+  assert.equal(ui.widget.render(80).length, 3, "Escape shrinks the panel again");
+  ui.press("\x1b[D");
+  ui.press("\x1b[C");
+  assert.match(ui.widget.render(80).join("\n"), /Which priority\?/);
+  ui.press("\x1b[D");
+  assert.equal(ui.focused, ui.widget, "Left on a later page goes back one page");
+  ui.press("\x1b[D");
+  assert.equal(ui.focused, ui.editor, "Left on the first page returns to the editor");
+  assert.deepEqual(sent, []);
+});
+
+test("text fields have a label and no rules", async () => {
+  const { ui } = await ask([question]);
+  ui.press("\t");
+  ui.press("note");
+  const context = stripVTControlCharacters(ui.widget.render(80).join("\n"));
+  assert.match(context, /^ {5}Context: note/m);
+  ui.press("\x1b");
+  ui.press("\x1b[B");
+  ui.press("\x1b[B");
+  ui.press("\r");
+  ui.press("free");
+  const lines = ui.widget.render(80).map(line => stripVTControlCharacters(line));
+  const other = lines.findIndex(line => line.includes("3. Type something."));
+  assert.match(lines[other + 1], /^ {5}Answer: free/);
+  for (const text of [context, lines.join("\n")]) assert.doesNotMatch(text, /[─━]/);
+});
+
+test("Escape returns to the editor and keeps the question open; Down stops at the last choice", async () => {
+  const { ui, sent } = await ask([question]);
+  for (let i = 0; i < 4; i++) ui.press("\x1b[B");
+  assert.equal(ui.focused, ui.widget);
+  assert.ok(ui.widget.render(80).some(line => line.includes("> 3. Type something.")));
+  ui.press("\x1b");
+  assert.equal(ui.focused, ui.editor);
+  assert.ok(ui.widget);
+  assert.deepEqual(sent, []);
+});
+
+test("Ctrl+C clears a text field first and cancels only when it is empty", async () => {
+  for (const enter of [["\t"], ["\x1b[B", "\x1b[B", "\r"]]) {
+    const { ui, sent } = await ask([question]);
+    for (const key of enter) ui.press(key);
+    ui.press("draft");
+    ui.press("\x03");
+    assert.deepEqual(sent, [], "the first Ctrl+C clears the text");
+    assert.doesNotMatch(ui.widget.render(80).join("\n"), /draft/);
+    ui.press("\x03");
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].message.details.cancelled, true);
+    assert.equal(ui.widget, undefined);
+    assert.equal(ui.focused, ui.editor);
+  }
+});
+
+test("a later call adds pages to the open panel and each call gets its own answer", async () => {
+  const sent = [];
+  const definition = tool({ sendMessage: (message, options) => sent.push({ message, options }) });
+  const ui = fakeUi();
+  await ask([question], { ui, sent, definition });
+  const panel = ui.widget;
+  await ask([{ ...question, id: "priority", label: "Priority", prompt: "Which priority?" }], { ui, sent, definition });
+  assert.equal(ui.widget, panel, "one panel for both calls");
+  assert.match(panel.render(80).join("\n"), /Q1[\s\S]*Priority/);
+  ui.press("\x1b[C");
+  assert.match(panel.render(80).join("\n"), /Which priority\?/);
+  ui.press("\r");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].message.details.questions[0].id, "priority");
+  assert.ok(ui.widget, "the first call is still open");
+  assert.match(panel.render(80).join("\n"), /Which scope\?/);
+  ui.press("\r");
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].message.details.answers[0].value, "small");
+  assert.equal(ui.widget, undefined);
+});
+
+test("Ctrl+C cancels only the batch of the current page", async () => {
+  const sent = [];
+  const definition = tool({ sendMessage: (message) => sent.push(message) });
+  const ui = fakeUi();
+  await ask([question], { ui, sent, definition });
+  await ask([{ ...question, id: "priority" }], { ui, sent, definition });
+  ui.press("\x03");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].details.cancelled, true);
+  assert.equal(sent[0].content, "User cancelled the questionnaire");
+  assert.ok(ui.widget);
+});
+
+test("an aborted blocking call cancels its batch", async () => {
+  const ui = fakeUi();
+  const controller = new AbortController();
+  const pending = tool().execute("test", { questions: [question], wait: true }, controller.signal, undefined, { mode: "tui", ui });
+  controller.abort();
+  const result = await pending;
+  assert.equal(result.details.cancelled, true);
+  assert.equal(ui.widget, undefined);
+});
+
+test("the answer message renders as question and answer pairs", () => {
+  let renderer;
+  tool({ registerMessageRenderer: (type, value) => { assert.equal(type, "questionnaire-answer"); renderer = value; } });
+  const details = { questions: [{ ...question, label: "Scope" }], answers: [{ id: "scope", value: "small", label: "Small", wasCustom: false, index: 1 }], cancelled: false };
+  const text = renderer({ details }, { outputPad: 1 }, theme).render(80).join("\n");
+  assert.match(text, /Which scope\?[\s\S]*Small/);
 });
 
 test("non-interactive mode does not open a prompt", async () => {

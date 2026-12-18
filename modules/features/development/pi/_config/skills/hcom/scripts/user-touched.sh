@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # usage: user-touched.sh <peer>
 # Prints "yes" when the user worked in the peer's Pi window, else "no".
-# A typed message or a questionnaire answer counts. Older ask_user answers also count.
+# A typed message or a questionnaire answer counts, also one that arrives after the call returned. Older ask_user answers also count.
 # Launch and resume tasks and hcom messages do not count. A task counts as a
 # launch task when it carries a marker line such as `pr-babysit owner:`, or is the first message.
 set -euo pipefail
@@ -18,5 +18,7 @@ jq -rs '
      | .[1:]
      | map(select((startswith("<hcom>") or test("pr-babysit (owner|reviewer):")) | not))
      | length) as $typed
-  | ([$m[] | select(.role == "toolResult" and (.toolName == "questionnaire" or .toolName == "ask_user"))] | length) as $answers
+  | ([$m[] | select(.role == "toolResult" and (.toolName == "questionnaire" or .toolName == "ask_user") and (.details.pending | not))] | length) as $blocking
+  | ([.[] | select(.type == "custom_message" and .customType == "questionnaire-answer")] | length) as $later
+  | ($blocking + $later) as $answers
   | if $typed + $answers > 0 then "yes" else "no" end' "$file"

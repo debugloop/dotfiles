@@ -1,57 +1,17 @@
 /**
- * Questionnaire Tool - Unified tool for asking single or multiple questions
+ * Questionnaire Tool - asks the user questions in a panel above the editor.
  * Adapted from Pi 1.5.0's examples/extensions/questionnaire.ts (MIT, see LICENSE).
  *
- * Single question: simple options list
- * Multiple questions: tab bar navigation between questions
+ * By default the call returns at once and the agent continues. The answer arrives later as a
+ * steering message. Calls made while questions are open add pages to the same panel.
+ * With `wait: true` the call blocks until the user answers, as before.
  */
 
-import { type ExtensionAPI, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
-import {
-	Container,
-	Editor,
-	type EditorTheme,
-	Key,
-	Markdown,
-	matchesKey,
-	Text,
-	visibleWidth,
-	wrapTextWithAnsi,
-} from "@earendil-works/pi-tui";
+import { type ExtensionAPI, type ExtensionContext, getMarkdownTheme, type Theme } from "@earendil-works/pi-coding-agent";
+import { type Component, Container, isKeyRelease, Key, Markdown, matchesKey, Text, type TUI } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { headlessAgent, headlessQuestion } from "../hcom-headless/index.ts";
-
-// Types
-interface QuestionOption {
-	value: string;
-	label: string;
-	description?: string;
-}
-
-type RenderOption = QuestionOption & { isOther?: boolean };
-
-interface Question {
-	id: string;
-	label: string;
-	prompt: string;
-	options: QuestionOption[];
-	allowOther: boolean;
-}
-
-interface Answer {
-	id: string;
-	value: string;
-	label: string;
-	wasCustom: boolean;
-	index?: number;
-	context?: string;
-}
-
-interface QuestionnaireResult {
-	questions: Question[];
-	answers: Answer[];
-	cancelled: boolean;
-}
+import { type Question, QuestionForm, type QuestionnaireResult } from "./form.ts";
 
 // Schema
 const QuestionOptionSchema = Type.Object({
@@ -74,7 +34,56 @@ const QuestionSchema = Type.Object({
 
 const QuestionnaireParams = Type.Object({
 	questions: Type.Array(QuestionSchema, { description: "Questions to ask the user" }),
+	wait: Type.Optional(
+		Type.Boolean({
+			description:
+				"Block until the user answers (default: false). By default the call returns at once and the answer arrives later as a message.",
+		}),
+	),
 });
+
+const ANSWER_MESSAGE = "questionnaire-answer";
+const WIDGET = "questionnaire";
+
+/** The text the model reads for a settled batch. */
+export function answerText(result: QuestionnaireResult): string {
+	if (result.cancelled) return "User cancelled the questionnaire";
+	return result.answers
+		.map((a) => {
+			const qLabel = result.questions.find((q) => q.id === a.id)?.label || a.id;
+			const answer = a.wasCustom ? `${qLabel}: user wrote: ${a.label}` : `${qLabel}: user selected: ${a.index}. ${a.label}`;
+			return a.context ? `${answer}\nContext: ${a.context}` : answer;
+		})
+		.join("\n");
+}
+
+/** Question and answer pairs, as the transcript shows them. */
+function renderAnswers(details: QuestionnaireResult, theme: Theme, padding: number): Component {
+	if (details.cancelled) return new Text(theme.fg("warning", "Cancelled"), padding, 0);
+	const pairs = new Container();
+	const answers = new Map(details.answers.map((answer) => [answer.id, answer]));
+	const markdownTheme = getMarkdownTheme();
+	for (const question of details.questions) {
+		const answer = answers.get(question.id);
+		if (!answer) continue;
+		pairs.addChild(new Markdown(`**Question**\n\n${question.prompt}`, padding, 1, markdownTheme));
+		const text = answer.context ? `${answer.label}\n\n${answer.context}` : answer.label;
+		pairs.addChild(
+			new Markdown(
+				text,
+				padding,
+				1,
+				markdownTheme,
+				{
+					color: (line) => theme.fg("userMessageText", line),
+					bgColor: (line) => theme.bg("userMessageBg", line),
+				},
+				{ preserveOrderedListMarkers: true, preserveBackslashEscapes: true },
+			),
+		);
+	}
+	return pairs;
+}
 
 function errorResult(
 	message: string,
@@ -86,7 +95,113 @@ function errorResult(
 	};
 }
 
+/** The focused component. Pi's TUI class has this method, but its public TUI interface does not declare it. */
+function focusedComponent(tui: TUI): Component | null | undefined {
+	return (tui as TUI & { getFocusedComponent?(): Component | null }).getFocusedComponent?.();
+}
+
+/**
+ * The question panel of one session: creates it on the first open batch, moves keyboard focus
+ * between it and the editor, and removes it when the last batch settles.
+ */
+class Panel {
+	private form: QuestionForm | undefined;
+	private tui: TUI | undefined;
+	private returnFocus: Component | null = null;
+	private unsubscribe: (() => void) | undefined;
+	private nextId = 0;
+
+	/**
+	 * Shows the questions and calls settle once with the result. The panel takes focus, unless the
+	 * user is typing in the editor: then keys could answer by accident, and Left enters the panel later.
+	 */
+	ask(ctx: ExtensionContext, questions: Question[], settle: (result: QuestionnaireResult) => void): string {
+		const id = `b${++this.nextId}`;
+		if (!this.form) this.open(ctx);
+		this.form!.add({ id, questions, settle });
+		if (ctx.ui.getEditorText() === "") this.enter();
+		return id;
+	}
+
+	cancel(batchId: string): void {
+		this.form?.cancel(batchId);
+	}
+
+	/** Removes the panel without answers. For session shutdown. */
+	close(ctx: ExtensionContext | undefined): void {
+		const form = this.form;
+		this.form = undefined;
+		form?.cancelAll();
+		this.teardown(ctx);
+	}
+
+	private open(ctx: ExtensionContext): void {
+		// Pi calls the widget factory at once, so this.form exists when setWidget returns.
+		ctx.ui.setWidget(WIDGET, (tui, theme) => {
+			this.tui = tui;
+			this.form = new QuestionForm(tui, theme, {
+				onLeave: () => this.leave(),
+				onEmpty: () => {
+					this.form = undefined;
+					this.teardown(ctx);
+				},
+			});
+			return this.form;
+		});
+		// Left in an empty editor moves into the panel: the editor has no use for it there.
+		// Raw input, because Pi gives extension shortcuts only to the editor.
+		this.unsubscribe = ctx.ui.onTerminalInput((data) => {
+			if (!this.form || !this.tui || isKeyRelease(data) || !matchesKey(data, Key.left)) return undefined;
+			const focused = focusedComponent(this.tui);
+			if (focused === this.form || ctx.ui.getEditorText() !== "") return undefined;
+			if (!focused || typeof (focused as { getText?: unknown }).getText !== "function") return undefined;
+			this.enter();
+			return { consume: true };
+		});
+	}
+
+	private enter(): void {
+		if (!this.form || !this.tui) return;
+		const focused = focusedComponent(this.tui);
+		if (focused === this.form) return;
+		this.returnFocus = focused ?? null;
+		this.tui.setFocus(this.form);
+		this.tui.requestRender();
+	}
+
+	private leave(): void {
+		if (!this.tui) return;
+		this.tui.setFocus(this.returnFocus);
+		this.returnFocus = null;
+		this.tui.requestRender();
+	}
+
+	private teardown(ctx: ExtensionContext | undefined): void {
+		if (this.tui && this.returnFocus) this.leave();
+		this.unsubscribe?.();
+		this.unsubscribe = undefined;
+		this.tui = undefined;
+		ctx?.ui.setWidget(WIDGET, undefined);
+	}
+}
+
 export default function questionnaire(pi: ExtensionAPI) {
+	const panel = new Panel();
+	let shuttingDown = false;
+	let lastCtx: ExtensionContext | undefined;
+
+	pi.on?.("session_start", () => {
+		shuttingDown = false;
+	});
+	pi.on?.("session_shutdown", () => {
+		shuttingDown = true;
+		panel.close(lastCtx);
+	});
+
+	pi.registerMessageRenderer?.<QuestionnaireResult>(ANSWER_MESSAGE, (message, { outputPad }, theme) =>
+		message.details ? renderAnswers(message.details, theme, outputPad) : undefined,
+	);
+
 	pi.registerTool({
 		name: "questionnaire",
 		label: "Questionnaire",
@@ -99,11 +214,14 @@ export default function questionnaire(pi: ExtensionAPI) {
 			"Ask one focused question per questionnaire call by default. Batch only independent decisions.",
 			"questionnaire returns user-added context alongside the selected answer. Honor both.",
 			"If the user cancels questionnaire, do not treat cancellation as approval.",
+			"questionnaire returns at once by default and the answer arrives later as a message. Continue with work that does not depend on the answer. Never assume an answer. When nothing useful remains, end your turn: the answer starts a new turn.",
+			"Use questionnaire with wait: true only when you must have the answer inside the current turn.",
+			"A new questionnaire call while questions are open adds pages to the same panel. Do not ask a question again while it is open.",
 		],
 		parameters: QuestionnaireParams,
 		executionMode: "sequential",
 
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			const headless = headlessAgent(process.env);
 			if (headless) {
 				return headlessQuestion(headless, (command, args, options) => pi.exec(command, args, options), {
@@ -120,377 +238,38 @@ export default function questionnaire(pi: ExtensionAPI) {
 			}
 
 			// Normalize questions with defaults
-			const questions: Question[] = params.questions.map((q, i) => ({
+			const questions: Question[] = params.questions.map((q: (typeof params.questions)[number], i: number) => ({
 				...q,
 				label: q.label || `Q${i + 1}`,
 				allowOther: q.allowOther !== false,
 			}));
 
-			const isMulti = questions.length > 1;
-			const totalTabs = questions.length + 1; // questions + Submit
+			lastCtx = ctx;
 
-			const result = await ctx.ui.custom<QuestionnaireResult>((tui, theme, _kb, done) => {
-				// State
-				let currentTab = 0;
-				let optionIndex = 0;
-				let inputMode: "custom" | "context" | null = null;
-				let inputQuestionId: string | null = null;
-				let cachedWidth: number | undefined;
-				let cachedLines: string[] | undefined;
-				const answers = new Map<string, Answer>();
-				const contextDrafts = new Map<string, Map<number, string>>();
-
-				const editorTheme: EditorTheme = {
-					borderColor: (s) => theme.fg("accent", s),
-					selectList: {
-						selectedPrefix: (t) => theme.fg("accent", t),
-						selectedText: (t) => theme.fg("accent", t),
-						description: (t) => theme.fg("muted", t),
-						scrollInfo: (t) => theme.fg("dim", t),
-						noMatch: (t) => theme.fg("warning", t),
-					},
-				};
-				const editor = new Editor(tui, editorTheme);
-				const markdownTheme = getMarkdownTheme();
-				const prompts = questions.map(({ prompt }) =>
-					new Markdown(prompt, 0, 0, markdownTheme, { color: (text) => theme.fg("text", text) }),
-				);
-
-				// Helpers
-				function refresh() {
-					cachedLines = undefined;
-					tui.requestRender();
-				}
-
-				function submit(cancelled: boolean) {
-					done({ questions, answers: Array.from(answers.values()), cancelled });
-				}
-
-				function currentQuestion(): Question | undefined {
-					return questions[currentTab];
-				}
-
-				function currentOptions(): RenderOption[] {
-					const q = currentQuestion();
-					if (!q) return [];
-					const opts: RenderOption[] = [...q.options];
-					if (q.allowOther) {
-						opts.push({ value: "__other__", label: "Type something.", isOther: true });
-					}
-					return opts;
-				}
-
-				function allAnswered(): boolean {
-					return questions.every((q) => answers.has(q.id));
-				}
-
-				function selectTab(index: number) {
-					currentTab = index;
-					const q = currentQuestion();
-					const answer = q && answers.get(q.id);
-					optionIndex = answer?.wasCustom && q ? q.options.length : (answer?.index ?? 1) - 1;
-					refresh();
-				}
-
-				function advanceAfterAnswer() {
-					if (!isMulti) {
-						submit(false);
-						return;
-					}
-					selectTab(Math.min(currentTab + 1, questions.length));
-				}
-
-				function saveAnswer(questionId: string, value: string, label: string, wasCustom: boolean, index?: number, context?: string) {
-					answers.set(questionId, { id: questionId, value, label, wasCustom, index, context: context?.trim() || undefined });
-				}
-
-				function contextFor(q: Question): string {
-					return contextDrafts.get(q.id)?.get(optionIndex) ?? "";
-				}
-
-				function saveContextDraft(q: Question, text: string) {
-					let drafts = contextDrafts.get(q.id);
-					if (!drafts) {
-						drafts = new Map();
-						contextDrafts.set(q.id, drafts);
-					}
-					drafts.set(optionIndex, text);
-				}
-
-				function startInput(mode: "custom" | "context") {
-					const q = currentQuestion();
-					if (!q) return;
-					inputMode = mode;
-					inputQuestionId = q.id;
-					const answer = answers.get(q.id);
-					editor.setText(mode === "context" ? contextFor(q) : answer?.wasCustom ? answer.value : "");
-					refresh();
-				}
-
-				editor.onSubmit = (value) => {
-					const q = currentQuestion();
-					if (!q || !inputQuestionId) return;
-					if (inputMode === "context") {
-						const option = q.options[optionIndex];
-						saveContextDraft(q, value);
-						saveAnswer(q.id, option.value, option.label, false, optionIndex + 1, value);
-					} else {
-						const trimmed = value.trim() || "(no response)";
-						saveAnswer(q.id, trimmed, trimmed, true);
-					}
-					inputMode = null;
-					inputQuestionId = null;
-					editor.setText("");
-					advanceAfterAnswer();
-				};
-
-				function handleInput(data: string) {
-					// Input mode: route to editor
-					if (inputMode) {
-						const backFromContext = inputMode === "context" && (matchesKey(data, Key.tab) || matchesKey(data, Key.shift("tab")));
-						if (matchesKey(data, Key.escape) || backFromContext) {
-							const q = currentQuestion();
-							if (inputMode === "context" && q) saveContextDraft(q, editor.getText());
-							inputMode = null;
-							inputQuestionId = null;
-							editor.setText("");
-							refresh();
-							return;
-						}
-						editor.handleInput(data);
-						refresh();
-						return;
-					}
-
-					const q = currentQuestion();
-					const opts = currentOptions();
-
-					if (isMulti) {
-						if (matchesKey(data, Key.right)) {
-							selectTab((currentTab + 1) % totalTabs);
-							return;
-						}
-						if (matchesKey(data, Key.left)) {
-							selectTab((currentTab - 1 + totalTabs) % totalTabs);
-							return;
-						}
-					}
-
-					// Submit tab
-					if (currentTab === questions.length) {
-						if (matchesKey(data, Key.enter) && allAnswered()) {
-							submit(false);
-						} else if (matchesKey(data, Key.escape)) {
-							submit(true);
-						}
-						return;
-					}
-
-					if (matchesKey(data, Key.tab) && q && opts[optionIndex]) {
-						startInput(opts[optionIndex].isOther ? "custom" : "context");
-						return;
-					}
-
-					// Option navigation
-					if (matchesKey(data, Key.up)) {
-						optionIndex = Math.max(0, optionIndex - 1);
-						refresh();
-						return;
-					}
-					if (matchesKey(data, Key.down)) {
-						optionIndex = Math.min(opts.length - 1, optionIndex + 1);
-						refresh();
-						return;
-					}
-
-					// Select option
-					if (matchesKey(data, Key.enter) && q) {
-						const opt = opts[optionIndex];
-						if (!opt) return;
-						if (opt.isOther) {
-							startInput("custom");
-							return;
-						}
-						saveAnswer(q.id, opt.value, opt.label, false, optionIndex + 1, contextFor(q));
-						advanceAfterAnswer();
-						return;
-					}
-
-					// Cancel
-					if (matchesKey(data, Key.escape)) {
-						submit(true);
-					}
-				}
-
-				function render(width: number): string[] {
-					if (cachedLines && cachedWidth === width) return cachedLines;
-
-					const lines: string[] = [];
-					const renderWidth = Math.max(1, width);
-					const q = currentQuestion();
-					const opts = currentOptions();
-
-					function addWrapped(text: string) {
-						lines.push(...wrapTextWithAnsi(text, renderWidth));
-					}
-
-					function addWrappedWithPrefix(prefix: string, text: string) {
-						const prefixWidth = visibleWidth(prefix);
-						if (prefixWidth >= renderWidth) {
-							addWrapped(prefix + text);
-							return;
-						}
-						const wrapped = wrapTextWithAnsi(text, renderWidth - prefixWidth);
-						const continuationPrefix = " ".repeat(prefixWidth);
-						for (let i = 0; i < wrapped.length; i++) {
-							lines.push(`${i === 0 ? prefix : continuationPrefix}${wrapped[i]}`);
-						}
-					}
-
-					lines.push(theme.fg("accent", "-".repeat(renderWidth)));
-
-					// Tab bar (multi-question only)
-					if (isMulti) {
-						const tabs: string[] = [];
-						for (let i = 0; i < questions.length; i++) {
-							const isActive = i === currentTab;
-							const isAnswered = answers.has(questions[i].id);
-							const lbl = questions[i].label;
-							const box = isAnswered ? "[x]" : "[ ]";
-							const color = isAnswered ? "success" : "muted";
-							const text = ` ${box} ${lbl} `;
-							const styled = isActive ? theme.bg("selectedBg", theme.fg("text", text)) : theme.fg(color, text);
-							tabs.push(`${styled} `);
-						}
-						const canSubmit = allAnswered();
-						const isSubmitTab = currentTab === questions.length;
-						const submitText = " Submit ";
-						const submitStyled = isSubmitTab
-							? theme.bg("selectedBg", theme.fg("text", submitText))
-							: theme.fg(canSubmit ? "success" : "dim", submitText);
-						tabs.push(submitStyled);
-						addWrappedWithPrefix(" ", tabs.join(""));
-						lines.push("");
-					}
-
-					// Helper to render options list
-					function renderOptions() {
-						for (let i = 0; i < opts.length; i++) {
-							const opt = opts[i];
-							const selected = i === optionIndex;
-							const isOther = opt.isOther === true;
-							const prefix = selected ? theme.fg("accent", "> ") : "  ";
-							const label = `${i + 1}. ${opt.label}${isOther && inputMode === "custom" ? " (editing)" : ""}`;
-							const color = selected || (isOther && inputMode) ? "accent" : "text";
-
-							addWrappedWithPrefix(prefix, theme.fg(color, label));
-							if (opt.description) {
-								addWrappedWithPrefix("     ", theme.fg("muted", opt.description));
-							}
-							if (selected && inputMode === "context") {
-								const indent = renderWidth > 8 ? "     " : "";
-								const labelPrefix = `${indent}${theme.fg("muted", "Context: ")}`;
-								const inline = visibleWidth(labelPrefix) < renderWidth - 1;
-								if (!inline) addWrappedWithPrefix(indent, theme.fg("muted", "Context:"));
-								const inputPrefix = inline ? labelPrefix : indent;
-								const prefixWidth = visibleWidth(inputPrefix);
-								// Pi's Editor adds a border row before and after its text.
-								const editorLines = editor.render(Math.max(1, renderWidth - prefixWidth)).slice(1, -1);
-								for (let row = 0; row < editorLines.length; row++) {
-									lines.push(`${row === 0 ? inputPrefix : " ".repeat(prefixWidth)}${editorLines[row]}`);
-								}
-							} else {
-								const context = q && contextDrafts.get(q.id)?.get(i)?.trim();
-								if (context) addWrappedWithPrefix("     ", theme.fg("muted", `Context: ${context}`));
-							}
-						}
-					}
-
-					const prompt = prompts[currentTab];
-					if (prompt) {
-						const indent = renderWidth > 2 ? " " : "";
-						for (const line of prompt.render(renderWidth - indent.length)) {
-							lines.push(indent + line);
-						}
-						lines.push("");
-						renderOptions();
-						if (inputMode === "custom") {
-							lines.push("");
-							addWrappedWithPrefix(" ", theme.fg("muted", "Your answer:"));
-							for (const line of editor.render(Math.max(1, renderWidth - 2))) {
-								lines.push(` ${line}`);
-							}
-							lines.push("");
-							addWrappedWithPrefix(" ", theme.fg("dim", "Enter to submit | Esc to go back"));
-						}
-					} else {
-						addWrappedWithPrefix(" ", theme.fg("accent", theme.bold("Ready to submit")));
-						lines.push("");
-						for (const question of questions) {
-							const answer = answers.get(question.id);
-							if (answer) {
-								const prefix = answer.wasCustom ? "(wrote) " : "";
-								const summary = `${theme.fg("muted", `${question.label}: `)}${theme.fg("text", prefix + answer.label)}`;
-								addWrappedWithPrefix(" ", summary);
-								if (answer.context) addWrappedWithPrefix("   ", theme.fg("muted", `Context: ${answer.context}`));
-							}
-						}
-						lines.push("");
-						if (allAnswered()) {
-							addWrappedWithPrefix(" ", theme.fg("success", "Press Enter to submit"));
-						} else {
-							const missing = questions
-								.filter((q) => !answers.has(q.id))
-								.map((q) => q.label)
-								.join(", ");
-							addWrappedWithPrefix(" ", theme.fg("warning", `Unanswered: ${missing}`));
-						}
-					}
-
-					lines.push("");
-					if (inputMode === "context") {
-						addWrappedWithPrefix(" ", theme.fg("dim", "Enter confirms choice + context | Tab/Esc go back | Shift+Enter adds a line"));
-					} else if (!inputMode) {
-						const help = isMulti
-							? "Left/Right pages | Up/Down choice | Tab context | Enter confirm | Esc cancel"
-							: "Up/Down choice | Tab context | Enter confirm | Esc cancel";
-						addWrappedWithPrefix(" ", theme.fg("dim", help));
-					}
-					lines.push(theme.fg("accent", "-".repeat(renderWidth)));
-
-					cachedWidth = width;
-					cachedLines = lines;
-					return lines;
-				}
-
-				return {
-					render,
-					invalidate: () => {
-						cachedLines = undefined;
-						for (const prompt of prompts) prompt.invalidate();
-					},
-					handleInput,
-				};
-			});
-
-			if (result.cancelled) {
-				return {
-					content: [{ type: "text", text: "User cancelled the questionnaire" }],
-					details: result,
-				};
+			if (params.wait) {
+				const result = await new Promise<QuestionnaireResult>((resolve) => {
+					const id = panel.ask(ctx, questions, resolve);
+					signal?.addEventListener("abort", () => panel.cancel(id), { once: true });
+				});
+				return { content: [{ type: "text", text: answerText(result) }], details: result };
 			}
 
-			const answerLines = result.answers.map((a) => {
-				const qLabel = questions.find((q) => q.id === a.id)?.label || a.id;
-				const answer = a.wasCustom
-					? `${qLabel}: user wrote: ${a.label}`
-					: `${qLabel}: user selected: ${a.index}. ${a.label}`;
-				return a.context ? `${answer}\nContext: ${a.context}` : answer;
+			panel.ask(ctx, questions, (result) => {
+				if (shuttingDown) return;
+				pi.sendMessage(
+					{ customType: ANSWER_MESSAGE, content: answerText(result), display: true, details: result },
+					{ deliverAs: "steer", triggerTurn: true },
+				);
 			});
-
+			const labels = questions.map((q) => q.label).join(", ");
 			return {
-				content: [{ type: "text", text: answerLines.join("\n") }],
-				details: result,
+				content: [
+					{
+						type: "text",
+						text: `Asked (${labels}). The answer arrives later as a message. Do not assume it. Continue with independent work, or end your turn.`,
+					},
+				],
+				details: { questions, answers: [], cancelled: false, pending: true } satisfies QuestionnaireResult,
 			};
 		},
 
@@ -513,27 +292,8 @@ export default function questionnaire(pi: ExtensionAPI) {
 				const text = result.content[0];
 				return new Text(text?.type === "text" ? text.text : "", 0, 0);
 			}
-			if (details.cancelled) {
-				return new Text(theme.fg("warning", "Cancelled"), 0, 0);
-			}
-			const pairs = new Container();
-			const answers = new Map(details.answers.map((answer) => [answer.id, answer]));
-			const padding = context?.outputPad ?? 1;
-			const markdownTheme = getMarkdownTheme();
-			for (const question of details.questions) {
-				const answer = answers.get(question.id);
-				if (!answer) continue;
-				pairs.addChild(new Markdown(`**Question**\n\n${question.prompt}`, padding, 1, markdownTheme));
-				const text = answer.context ? `${answer.label}\n\n${answer.context}` : answer.label;
-				pairs.addChild(new Markdown(text, padding, 1, markdownTheme, {
-					color: (line) => theme.fg("userMessageText", line),
-					bgColor: (line) => theme.bg("userMessageBg", line),
-				}, {
-					preserveOrderedListMarkers: true,
-					preserveBackslashEscapes: true,
-				}));
-			}
-			return pairs;
+			if (details.pending) return new Text(theme.fg("muted", "Waiting for the answer in the panel above the editor"), 0, 0);
+			return renderAnswers(details, theme, context?.outputPad ?? 1);
 		},
 	});
 }

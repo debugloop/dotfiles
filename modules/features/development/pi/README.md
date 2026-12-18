@@ -115,7 +115,7 @@ It does not send source code or telemetry to a remote service. Without
 
 The shared package loads the local `questionnaire` tool from
 `_config/extensions/questionnaire/`. It uses Pi 1.5.0's official questionnaire
-example, with local tool instructions, sequential execution, and inline context.
+example, with local tool instructions, a non-blocking panel, and inline context.
 Pi loads this extension. No separate question package is required.
 
 Use `questionnaire` for decisions that need user input. Each call takes a
@@ -124,13 +124,31 @@ array. Each option has a `value`, a `label`, and an optional `description`.
 The optional `allowOther` field defaults to `true` and permits a custom answer.
 Use `options: []` for a text-only question.
 
-The UI shows descriptions below each option. Press Tab on a choice to edit
+The questions open in a panel above the editor. By default the call returns at
+once and the agent continues. The answer arrives later as a steering message:
+Pi delivers it after the current tool calls, or starts a new turn when the agent
+is idle. A call while questions are open adds pages to the same panel, and each
+call gets its own answer message. Pass `wait: true` to block until the answer,
+as the tool did before.
+
+The panel takes focus when a question arrives, unless the editor holds text:
+then the editor keeps focus, so typed keys cannot answer by accident. Without
+focus the panel shrinks to one line per question. Press Left in an empty editor
+to move into the panel; Up keeps the prompt history. Left on the first page, or
+Escape, returns to the editor. Press Escape to return to the editor without answering;
+the questions stay open. Ctrl+C cancels the call of the current page. In a
+context or custom-answer field with text, the first Ctrl+C clears the text, as
+in Pi's editor.
+
+The panel shows descriptions below each option. Press Tab on a choice to edit
 optional context directly below it. Type after `Context:` without a bordered
-field. Enter submits the choice and context together. Tab, Shift+Tab, or Escape returns to the choices and keeps the draft.
+field. The "Type something." choice opens an `Answer:` field the same way. Enter submits the choice and context together. Tab, Shift+Tab, or Escape returns to the choices and keeps the draft.
 Shift+Enter adds a line. Context stays with its choice when you select another.
 
-Multiple questions use pages and a review page. Left/right arrows switch pages
-when the answer list has focus. The tool supports one choice or a custom answer
+A call with one question settles when you pick an answer. A call with several
+questions waits for the Submit page. Left/right arrows switch pages
+when the answer list has focus.
+The tool supports one choice or a custom answer
 per question, not multi-select. The result includes context with the selection.
 The bell rings when the tool runs. Edit the extension and run `/reload` to test changes.
 
