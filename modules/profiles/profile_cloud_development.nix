@@ -16,7 +16,6 @@ _: {
       nx
       onepassword
       slack
-      vercel
     ];
     home-manager.users.${config.mainUser}.imports = [inputs.self.modules.homeManager.profile_cloud_development];
   };
@@ -36,7 +35,6 @@ _: {
       onepassword
       slack
       uv
-      vercel
       weaver
     ];
   };
