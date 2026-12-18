@@ -28,8 +28,11 @@ export default function (pi: ExtensionAPI) {
 	pi.on("agent_end", (_event, ctx) => {
 		if (ringOnTurnEnd) ringBell(ctx);
 	});
+	// A questionnaire call that only withdraws questions asks nothing, so it does not ring.
 	pi.on("tool_call", (event, ctx) => {
-		if (event.toolName === "questionnaire") ringBell(ctx);
+		if (event.toolName !== "questionnaire") return;
+		const questions = (event.input as { questions?: unknown[] } | undefined)?.questions;
+		if (Array.isArray(questions) && questions.length > 0) ringBell(ctx);
 	});
 
 	pi.registerTool({

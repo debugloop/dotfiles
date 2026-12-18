@@ -550,9 +550,11 @@ test("questionnaire rings the bell even with the end-of-turn bell off", async t 
   await definition.execute("test", { action: "auto_off" }, undefined, undefined, { hasUI: true });
   handlers.get("agent_end")({}, { hasUI: true });
   assert.equal(process.stdout.write.mock.callCount(), 0);
-  handlers.get("tool_call")({ toolName: "questionnaire" }, { hasUI: true });
+  handlers.get("tool_call")({ toolName: "questionnaire", input: { questions: [question] } }, { hasUI: true });
   assert.equal(process.stdout.write.mock.callCount(), 1);
   assert.deepEqual(process.stdout.write.mock.calls[0].arguments, ["\x07"]);
+  handlers.get("tool_call")({ toolName: "questionnaire", input: { questions: [], withdraw: ["scope"] } }, { hasUI: true });
+  assert.equal(process.stdout.write.mock.callCount(), 1, "a withdraw call asks nothing and does not ring");
 });
 
 test("peer interaction detection counts questionnaire and historical answers", t => {
