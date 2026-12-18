@@ -1,0 +1,67 @@
+name: Update Tack pins
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 2 * * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+  statuses: read
+
+concurrency: update-tack-pins
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Update and verify pins
+        run: nix develop --command bash -ec 'tack update && tack verify --base HEAD'
+
+      - name: Publish lock changes and enable auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: automation/tack
+        run: |
+          git diff --exit-code -- .tack/pins.toml .tack/default.nix
+          if git diff --quiet -- .tack/pins.lock.json; then
+            echo "Pins are current."
+            exit 0
+          fi
+
+          gh auth setup-git
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git commit -m 'Update Tack pins' -- .tack/pins.lock.json
+          previous=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+          git push --force-with-lease="refs/heads/$BRANCH:$previous" origin "HEAD:refs/heads/$BRANCH"
+
+          pr=$(gh pr list --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [[ -z "$pr" ]]; then
+            pr=$(gh pr create --base main --head "$BRANCH" --title 'Update Tack pins' \
+              --body "Automated Tack update from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
+          fi
+
+          # gh pr merge --auto can merge immediately if protection is removed.
+          gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" |
+            jq -e 'any(.[] | select(.type == "required_status_checks") |
+              .parameters.required_status_checks[]; .context == "NixCI" and .integration_id == 361795)'
+          sha=$(git rev-parse HEAD)
+          for _ in {1..12}; do
+            if gh api "repos/$GITHUB_REPOSITORY/commits/$sha/statuses" |
+              jq -e 'any(.[]; .context == "NixCI" and .creator.login == "nix-ci-app[bot]")'; then
+              gh pr merge "$pr" --auto --rebase --match-head-commit "$sha"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::NixCI has not reported on $sha. Check the PR."
+          exit 1
