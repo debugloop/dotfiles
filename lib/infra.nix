@@ -79,10 +79,10 @@
               value = "${h.hostName}.${z}.";
             }
           ) (lib.filter (vh: let
-            z = zoneForHost vh;
-          in
-            z != null && vh != z && !hasPort vh && !isWildcard vh)
-          h.vhosts)
+              z = zoneForHost vh;
+            in
+              z != null && vh != z && !hasPort vh && !isWildcard vh)
+            h.vhosts)
     )
     hostEntries;
 
