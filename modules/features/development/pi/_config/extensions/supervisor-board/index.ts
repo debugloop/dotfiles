@@ -33,7 +33,7 @@ export default function (pi: ExtensionAPI) {
 	function render() {
 		if (!ctx?.hasUI) return;
 		const table = toTable(board, hcom, drafts, Date.now());
-		pi.events.emit(SHOW_EVENT, { key: ENTRY, table: table.rows.length || board.title ? table : undefined });
+		pi.events.emit(SHOW_EVENT, { key: ENTRY, table: table.rows.length ? table : undefined });
 	}
 
 	async function refreshHcom() {

@@ -245,6 +245,7 @@ test("board_update returns the board, saves it, and a new session restores it", 
 	assert.ok(widgets.get("supervisor-board"), "restored after reload");
 	const removed = await tools.get("board_update").execute("2", { rows: [{ agent: "rose", remove: true }, { agent: "logo", remove: true }] }, undefined, undefined, ctx);
 	assert.equal(removed.content[0].text, "Supervisor board: no rows.");
+	assert.equal(widgets.get("supervisor-board"), undefined, "a saved title alone does not keep the board visible");
 	await tools.get("board_update").execute("3", { clear: true }, undefined, undefined, ctx);
 	assert.equal(widgets.get("supervisor-board"), undefined);
 });
