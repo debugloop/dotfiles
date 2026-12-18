@@ -1,0 +1,66 @@
+[inputs.agenix]
+url = "github:ryantm/agenix"
+follows.nixpkgs = "nixpkgs"
+
+[inputs.compound-engineering]
+url = "github:EveryInc/compound-engineering-plugin/41216b7ec84816397f7d3d621bad2373f2fca974"
+type = "fetch"
+
+[inputs.disko]
+url = "github:nix-community/disko"
+follows.nixpkgs = "nixpkgs"
+
+[inputs.home-manager]
+url = "github:nix-community/home-manager"
+follows.nixpkgs = "nixpkgs"
+
+[inputs.impermanence]
+url = "github:nix-community/impermanence"
+follows.home-manager = "home-manager"
+follows.nixpkgs = "nixpkgs"
+
+[inputs.niri-autoselect-portal]
+url = "git+https://codeberg.org/debugloop/niri-autoselect-portal.git"
+follows.nixpkgs = "nixpkgs"
+follows.pre-commit-hooks = "git-hooks-nix"
+
+[inputs.niri-firefox-router]
+url = "github:debugloop/niri-link-router/v0.2.3"
+follows.nixpkgs = "nixpkgs"
+follows.pre-commit-hooks = "git-hooks-nix"
+
+[inputs.nix-index-database]
+url = "github:Mic92/nix-index-database"
+follows.nixpkgs = "nixpkgs"
+
+[inputs.noctalia]
+url = "github:noctalia-dev/noctalia/v5.4.1"
+follows.nixpkgs = "nixpkgs"
+
+[inputs.terranix]
+url = "github:terranix/terranix"
+follows.flake-parts = "flake-parts"
+follows.nixpkgs = "nixpkgs"
+
+[inputs.agenix-rekey]
+url = "github:oddlama/agenix-rekey"
+follows.flake-compat = "git-hooks-nix/flake-compat"
+follows.flake-parts = "flake-parts"
+follows.nixpkgs = "nixpkgs"
+follows.pre-commit-hooks = "git-hooks-nix"
+follows.treefmt-nix = "treefmt-nix"
+
+[inputs.flake-parts]
+url = "github:hercules-ci/flake-parts"
+follows.nixpkgs-lib = "nixpkgs"
+
+[inputs.git-hooks-nix]
+url = "github:cachix/git-hooks.nix"
+follows.nixpkgs = "nixpkgs"
+
+[inputs.nixpkgs]
+url = "github:nixos/nixpkgs/nixos-unstable"
+
+[inputs.treefmt-nix]
+url = "github:numtide/treefmt-nix"
+follows.nixpkgs = "nixpkgs"

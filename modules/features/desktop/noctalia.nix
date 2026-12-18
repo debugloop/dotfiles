@@ -3,8 +3,6 @@ _: let
 in {
   perSystem.treefmt.settings.global.excludes = ["modules/features/desktop/noctalia/_gui-settings.toml"];
 
-  flake-file.inputs.noctalia.url = "github:noctalia-dev/noctalia/v5.4.1";
-
   flake.modules.nixos.noctalia = {config, ...}: {
     environment.persistence."/nix/persist".users.${config.mainUser}.directories = [
       ".config/noctalia"

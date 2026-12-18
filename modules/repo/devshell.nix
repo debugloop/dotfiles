@@ -18,6 +18,7 @@
       packages = [
         config.agenix-rekey.package
         pkgs.age-plugin-fido2-hmac
+        pkgs.tack
       ];
     };
   };

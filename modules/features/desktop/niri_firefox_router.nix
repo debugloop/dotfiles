@@ -1,9 +1,4 @@
 _: {
-  flake-file.inputs.niri-firefox-router = {
-    url = "github:debugloop/niri-link-router/v0.2.3";
-    inputs.pre-commit-hooks.follows = "git-hooks-nix";
-  };
-
   flake.modules.nixos.niri_firefox_router = {
     config,
     inputs,

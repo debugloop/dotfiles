@@ -1,8 +1,4 @@
 _: {
-  flake-file.inputs = {
-    treefmt-nix.url = "github:numtide/treefmt-nix";
-    git-hooks-nix.url = "github:cachix/git-hooks.nix";
-  };
-
   imports = [./_formatting.nix];
+  perSystem.treefmt.settings.global.excludes = [".tack/default.nix"];
 }

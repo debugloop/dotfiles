@@ -1,11 +1,10 @@
 {inputs, ...}: {
   imports = [
     inputs.flake-parts.flakeModules.modules
-    inputs.flake-file.flakeModules.default
-    inputs.flake-file.flakeModules.auto-follow
   ];
 
   flake.lib.importTree = import ../../lib/import-tree.nix;
+  flake.lib.inputs = builtins.removeAttrs inputs ["self"];
   flake.flakeModules = {
     formatting = import ./_formatting.nix;
     devShell = import ./devshell.nix;
@@ -13,26 +12,7 @@
 
   systems = ["x86_64-linux"];
 
-  flake-file = {
-    description = "debugloop/dotfiles";
-    formatter = pkgs: pkgs.alejandra;
-    outputs = ''
-      inputs:
-        inputs.flake-parts.lib.mkFlake { inherit inputs; } {
-          imports = import ./lib/import-tree.nix ./modules;
-        }
-    '';
-    inputs = {
-      nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-      flake-parts = {
-        url = "github:hercules-ci/flake-parts";
-        inputs.nixpkgs-lib.follows = "nixpkgs";
-      };
-      flake-file.url = "github:denful/flake-file";
-    };
-  };
-
-  # flake-file, treefmt and git-hooks also contribute checks by default.
+  # treefmt and git-hooks also contribute checks by default.
   perSystem = {
     lib,
     pkgs,
