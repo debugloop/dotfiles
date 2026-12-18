@@ -69,9 +69,9 @@ Declare dependencies in `.tack/pins.toml`. Run `tack update <name>` from the
 development shell and review `.tack/pins.lock.json`. Use `tack tree` to inspect
 follows. Keep the managed resolver in `.tack/default.nix` intact.
 
-The handwritten flake.nix provides the Nix CLI entry point. A downstream flake consumes
-`lib.inputs` to reuse the resolved dependencies. The export excludes the
-root flake and Tack's resolver metadata. Test from the downstream checkout with
+The handwritten flake.nix provides the Nix CLI entry point. Downstream flakes
+can reuse resolved dependencies through `lib.inputs`. The export excludes the
+root flake and Tack's resolver metadata. Test from a downstream checkout with
 `nix flake check --override-input dotfiles /etc/nixos`, substituting the
 worktree path when testing an isolated branch.
 

@@ -69,8 +69,6 @@
           miniflux
           prometheus
           # rqbit
-          # TODO: needs reintegration
-          woodpecker
           # TODO: needs to be used by jellyfin and rqbit
           storagebox_mount
         ])

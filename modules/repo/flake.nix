@@ -3,11 +3,15 @@
     inputs.flake-parts.flakeModules.modules
   ];
 
-  flake.lib.importTree = import ../../lib/import-tree.nix;
-  flake.lib.inputs = builtins.removeAttrs inputs ["self"];
-  flake.flakeModules = {
-    formatting = import ./_formatting.nix;
-    devShell = import ./devshell.nix;
+  flake = {
+    lib = {
+      importTree = import ../../lib/import-tree.nix;
+      inputs = builtins.removeAttrs inputs ["self"];
+    };
+    flakeModules = {
+      formatting = import ./_formatting.nix;
+      devShell = import ./devshell.nix;
+    };
   };
 
   systems = ["x86_64-linux"];
