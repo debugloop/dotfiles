@@ -6,7 +6,6 @@ _: {
     ...
   }: {
     environment.systemPackages = with pkgs; [
-      bridge-utils
       coreutils
       file
       mkpasswd
