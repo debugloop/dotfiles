@@ -124,19 +124,21 @@ array. Each option has a `value`, a `label`, and an optional `description`.
 The optional `allowOther` field defaults to `true` and permits a custom answer.
 Use `options: []` for a text-only question.
 
-The questions open in a panel above the editor. By default the call returns at
+The questions open in the prompt box. By default the call returns at
 once and the agent continues. The answer arrives later as a steering message:
 Pi delivers it after the current tool calls, or starts a new turn when the agent
 is idle. A call while questions are open adds pages to the same panel, and each
 call gets its own answer message. Pass `wait: true` to block until the answer,
-as the tool did before.
+as the tool did before. The agent can take back open questions with
+`withdraw: [<question id>]`, for example after you answered in chat. A withdrawn
+call sends no answer message.
 
-The panel takes focus when a question arrives, unless the editor holds text:
-then the editor keeps focus, so typed keys cannot answer by accident. Without
-focus the panel shrinks to one line per question. Press Left in an empty editor
-to move into the panel; Up keeps the prompt history. Left on the first page, or
-Escape, returns to the editor. Press Escape to return to the editor without answering;
-the questions stay open. Ctrl+C cancels the call of the current page. In a
+The panel takes the place of the prompt box, between plain rules without badges,
+when a question arrives, unless the prompt box holds text: then you keep typing, so typed keys cannot answer by accident. While
+you type, the prompt box shows `N ◀` on the left of its top rule for N open
+questions, in the rule's colour, and one dim line per question below it. Press Left in an empty prompt box
+to answer; Up keeps the prompt history. Left on the first page, or Escape,
+returns to the prompt box. The questions stay open. Ctrl+C cancels the call of the current page. In a
 context or custom-answer field with text, the first Ctrl+C clears the text, as
 in Pi's editor.
 
@@ -146,11 +148,15 @@ field. The "Type something." choice opens an `Answer:` field the same way. Enter
 Shift+Enter adds a line. Context stays with its choice when you select another.
 
 A call with one question settles when you pick an answer. A call with several
-questions waits for the Submit page. Left/right arrows switch pages
-when the answer list has focus.
+questions shows as a group in brackets that ends in a check mark tab, for example
+`( Lunch  Drink  ✓ )  Solo`. The check mark tab lists the group's answers; Enter
+there sends the group, and Ctrl+C cancels only that group. Left/right arrows
+switch tabs when the answer list has focus.
 The tool supports one choice or a custom answer
 per question, not multi-select. The result includes context with the selection.
-The bell rings when the tool runs. Edit the extension and run `/reload` to test changes.
+The bell rings when the tool runs. When the agent goes idle with questions
+open, the extension reports `blocked` to hcom, so boards show it as waiting for
+the user. hcom resets the status at the next tool call or run. Edit the extension and run `/reload` to test changes.
 
 A headless hcom agent never opens the questionnaire UI. The `hcom-headless`
 extension tells such an agent in its system prompt that it is headless. It sends

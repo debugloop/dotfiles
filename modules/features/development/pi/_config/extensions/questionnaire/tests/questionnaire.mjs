@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import bell from "../../bell/index.ts";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { DefaultResourceLoader, initTheme, SettingsManager } from "@earendil-works/pi-coding-agent";
-import questionnaire from "../index.ts";
+import questionnaire, { BLOCKED_DELAY_MS, leftBorderBadge, questionBadge } from "../index.ts";
 
 const { expandPromptTemplate } = await import(pathToFileURL(join(process.env.PI_PACKAGE_ROOT, "dist/core/prompt-templates.js")).href);
 
@@ -34,44 +34,51 @@ function tool(api = {}) {
   assert.deepEqual(tools.map(definition => definition.name), ["questionnaire"]);
   return tools[0];
 }
-/** A TUI context with the question panel's surface: widgets, focus, raw input and the editor text. */
+/**
+ * A TUI context with the surface the panel uses: the prompt box factory, its text and the theme.
+ * The base prompt box renders `EDITOR <text>` between two rules and records the keys it gets.
+ */
 function fakeUi() {
-  const editor = { getText: () => ui.editorText };
+  const base = () => ({
+    getText: () => ui.editorText,
+    setText(text) { ui.editorText = text; },
+    render: width => ["─".repeat(width), `EDITOR ${ui.editorText}`, "─".repeat(width)],
+    handleInput(data) { ui.typed.push(data); },
+    invalidate() {},
+  });
   const ui = {
     editorText: "",
-    widget: undefined,
-    listeners: new Set(),
-    focused: editor,
-    editor,
-    tui: {
-      requestRender() {},
-      terminal: { rows: 40, columns: 80 },
-      getFocusedComponent: () => ui.focused,
-      setFocus(component) {
-        if (ui.focused && "focused" in ui.focused) ui.focused.focused = false;
-        ui.focused = component;
-        if (component && "focused" in component) component.focused = true;
-      },
+    typed: [],
+    theme,
+    tui: { requestRender() {}, terminal: { rows: 40, columns: 80 } },
+    factory: base,
+    editor: base(),
+    getEditorComponent: () => ui.factory,
+    setEditorComponent(factory) {
+      ui.factory = factory ?? base;
+      ui.editor = ui.factory(ui.tui, {}, {});
     },
-    setWidget(_key, factory) { ui.widget = factory ? factory(ui.tui, theme) : undefined; },
-    onTerminalInput(handler) { ui.listeners.add(handler); return () => ui.listeners.delete(handler); },
     getEditorText: () => ui.editorText,
-    /** Sends a key the way the terminal does: raw listeners first, then the focused component. */
-    press(data) {
-      for (const listener of ui.listeners) if (listener(data)?.consume) return;
-      ui.focused?.handleInput?.(data);
+    /** True while questions are open: the prompt box shows them, or the panel replaces it. */
+    get open() {
+      const lines = ui.editor.render(80);
+      return !lines.some(line => line.includes("EDITOR")) || lines.length > 3;
     },
+    /** True while the panel replaces the prompt box text and takes its keys. */
+    get answering() { return !ui.editor.render(80).some(line => line.includes("EDITOR")); },
+    render: (width = 80) => ui.editor.render(width),
+    press(data) { ui.editor.handleInput(data); },
   };
   return ui;
 }
 async function interact(questions, run) {
   const ui = fakeUi();
   const pending = tool().execute("test", { questions, wait: true }, undefined, undefined, { mode: "tui", ui });
-  assert.equal(ui.focused, ui.widget, "a blocking call focuses the panel");
-  run(ui.widget);
+  assert.ok(ui.answering, "a call with an empty prompt box opens the panel");
+  run({ handleInput: data => ui.press(data), render: width => ui.render(width), invalidate() {} });
   const result = await pending;
-  assert.equal(ui.widget, undefined, "the panel closes with its last batch");
-  assert.equal(ui.focused, ui.editor, "focus returns to the editor");
+  assert.ok(!ui.open, "the panel closes with its last batch");
+  assert.deepEqual(ui.render(20), ["─".repeat(20), "EDITOR ", "─".repeat(20)], "the prompt box is back unchanged");
   return result;
 }
 
@@ -158,7 +165,7 @@ test("context supports multiline text and narrow Unicode rendering", async () =>
       component.invalidate();
       const lines = component.render(width);
       for (const line of lines) assert.ok(visibleWidth(line) <= width, line);
-      assert.doesNotMatch(lines.join("\n"), /[─━]/);
+      assert.doesNotMatch(lines.slice(1, -1).join("\n"), /[─━]/, "only the prompt box rules");
     }
     component.handleInput("\r");
   });
@@ -222,10 +229,11 @@ test("question pages use arrows and review retains context", async () => {
   assert.equal(result.details.answers.length, 2);
 });
 
-test("questionnaire status and edit indicators use plain text", async () => {
-  const glyphs = /[✎■□✓←→↑↓•]/;
+test("questionnaire status and edit indicators use plain text; only the send tab is a check mark", async () => {
+  const glyphs = /[✎■□←→↑↓•]/;
   const result = await interact([question, { ...question, id: "other" }], component => {
     assert.doesNotMatch(component.render(80).join("\n"), glyphs);
+    assert.equal(stripVTControlCharacters(component.render(80)[1]).match(/✓/g)?.length, 1, "one send tab");
     component.handleInput("\r");
     component.handleInput("\x1b[B");
     component.handleInput("\x1b[B");
@@ -263,7 +271,9 @@ test("a batch requires review before it submits", async () => {
   const result = await interact([question, { ...question, id: "priority", label: "Priority" }], component => {
     component.handleInput("\r");
     component.handleInput("\r");
-    assert.ok(component.render(80).some(line => line.includes("Ready to submit")));
+    const send = stripVTControlCharacters(component.render(80).slice(1, -1).join("\n"));
+    assert.match(send, /\( +Q1 +Priority +✓ +\)/, "the group sits in brackets and ends in its send tab");
+    assert.match(send, /Q1: Small[\s\S]*Priority: Small/, "the send tab lists the group's answers");
     component.handleInput("\r");
   });
   assert.equal(result.details.answers.length, 2);
@@ -319,12 +329,12 @@ test("a call returns at once and the answer arrives later as a steering message"
   const { result, ui, sent } = await ask([question]);
   assert.equal(result.details.pending, true);
   assert.match(result.content[0].text, /arrives later as a message/);
-  assert.equal(ui.focused, ui.widget, "the panel takes focus");
+  assert.ok(ui.answering, "the panel takes the keys");
   assert.deepEqual(sent, []);
   ui.press("\x1b[B");
   ui.press("\r");
-  assert.equal(ui.widget, undefined);
-  assert.equal(ui.focused, ui.editor);
+  assert.ok(!ui.open);
+  assert.ok(!ui.answering);
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].options, { deliverAs: "steer", triggerTurn: true });
   assert.equal(sent[0].message.customType, "questionnaire-answer");
@@ -332,50 +342,107 @@ test("a call returns at once and the answer arrives later as a steering message"
   assert.equal(sent[0].message.details.answers[0].value, "large");
 });
 
-test("without focus the panel shows one line per question; Left enters it only from an empty editor", async () => {
+test("while the user types, the prompt box shows a badge and one line per question; Left opens them", async () => {
   const sent = [];
   const definition = tool({ sendMessage: message => sent.push(message) });
   const ui = fakeUi();
   ui.editorText = "draft";
   await ask([question], { ui, sent, definition });
   await ask([{ ...question, id: "priority", label: "Priority", prompt: "## Which priority?\n\nLong explanation." }], { ui, sent, definition });
-  assert.equal(ui.focused, ui.editor, "a typing user keeps the editor");
-  const compact = ui.widget.render(40).map(line => stripVTControlCharacters(line));
-  assert.deepEqual(compact.map(line => line.trimEnd()), [" [?] Q1 Which scope?", " [?] Priority Which priority?", " Left in an empty editor answers"]);
-  for (const line of compact) assert.ok(visibleWidth(line) <= 40, line);
+  assert.ok(!ui.answering, "a typing user keeps the prompt box");
+  const compact = ui.render(40).map(line => stripVTControlCharacters(line).trimEnd());
+  assert.deepEqual(compact, [
+    `─ 2 ◀ ${"─".repeat(34)}`,
+    "EDITOR draft",
+    "─".repeat(40),
+    " 1. Q1: Which scope?",
+    " 2. Priority: Which priority?",
+  ]);
+  for (const line of ui.render(40)) assert.ok(visibleWidth(line) <= 40, line);
   ui.press("\x1b[D");
-  assert.equal(ui.focused, ui.editor);
-  ui.press("\x1b[A");
+  assert.ok(!ui.answering, "Left with text moves the cursor");
   ui.editorText = "";
   ui.press("\x1b[A");
-  assert.equal(ui.focused, ui.editor, "Up keeps the prompt history");
+  assert.ok(!ui.answering, "Up keeps the prompt history");
+  assert.deepEqual(ui.typed, ["\x1b[D", "\x1b[A"], "the prompt box got both keys");
   ui.press("\x1b[D");
-  assert.equal(ui.focused, ui.widget);
-  assert.match(ui.widget.render(80).join("\n"), /Which scope\?[\s\S]*1\. Small/);
+  assert.ok(ui.answering);
+  const open = ui.render(80).map(line => stripVTControlCharacters(line));
+  assert.equal(open[0], "─".repeat(80), "a plain rule, without badges, as in the jobs view");
+  assert.equal(open.at(-1), "─".repeat(80));
+  const inner = open.slice(1, -1).join("\n");
+  assert.match(inner, /Which scope\?[\s\S]*1\. Small/);
+  assert.doesNotMatch(inner, /EDITOR|─/, "the panel replaces the prompt box text and adds no rules");
   ui.press("\x1b");
-  assert.equal(ui.widget.render(80).length, 3, "Escape shrinks the panel again");
+  assert.ok(!ui.answering, "Escape returns to the prompt box");
   ui.press("\x1b[D");
   ui.press("\x1b[C");
-  assert.match(ui.widget.render(80).join("\n"), /Which priority\?/);
+  assert.match(ui.render(80).join("\n"), /Which priority\?/);
   ui.press("\x1b[D");
-  assert.equal(ui.focused, ui.widget, "Left on a later page goes back one page");
+  assert.ok(ui.answering, "Left on a later page goes back one page");
   ui.press("\x1b[D");
-  assert.equal(ui.focused, ui.editor, "Left on the first page returns to the editor");
+  assert.ok(!ui.answering, "Left on the first page returns to the prompt box");
   assert.deepEqual(sent, []);
+});
+
+test("the prompt box stays wrapped once per session, so Pi keeps its prompt history", async () => {
+  const handlers = new Map();
+  const definition = tool({ on: (event, handler) => handlers.set(event, handler), sendMessage() {} });
+  const ui = fakeUi();
+  const swaps = [];
+  const previous = ui.factory;
+  const set = ui.setEditorComponent;
+  ui.setEditorComponent = factory => { swaps.push(factory); set(factory); };
+  handlers.get("session_start")({}, { mode: "tui", ui });
+  assert.equal(swaps.length, 1);
+  for (let i = 0; i < 2; i++) {
+    await ask([question], { ui, definition });
+    ui.press("\r");
+  }
+  assert.equal(swaps.length, 1, "questions do not rebuild the prompt box");
+  handlers.get("session_shutdown")();
+  assert.equal(swaps.length, 2, "shutdown restores the previous prompt box");
+  assert.equal(swaps[1], previous);
+});
+
+test("the open panel shows plain rules, without the badges or status of other extensions", async () => {
+  const ui = fakeUi();
+  ui.factory = () => ({
+    getText: () => ui.editorText,
+    setText(text) { ui.editorText = text; },
+    render: width => [`── ⠋ Working ${"─".repeat(width - 19)} ▶ 1 ─`, "EDITOR ", "─".repeat(width)],
+    handleInput() {},
+    invalidate() {},
+  });
+  await ask([question], { ui });
+  const lines = ui.render(40).map(line => stripVTControlCharacters(line));
+  assert.equal(lines[0], "─".repeat(40));
+  assert.equal(lines.at(-1), "─".repeat(40));
+  assert.doesNotMatch(lines.join("\n"), /▶|Working/);
+});
+
+test("the badge sits in spare rule cells and never covers text", () => {
+  const style = text => `<${text}>`;
+  assert.deepEqual(leftBorderBadge(["─".repeat(20), "x"], 20, "3 ◀", style), [`<─ 3 ◀ >${"─".repeat(14)}`, "x"]);
+  const busy = "── ⠋ Working ───────";
+  assert.deepEqual(leftBorderBadge([busy], 20, "3 ◀", style), [busy], "no room before the working status");
+  assert.deepEqual(leftBorderBadge(["─".repeat(20)], 20, "", style), ["─".repeat(20)]);
+  assert.equal(questionBadge(0), "");
+  assert.equal(questionBadge(2), "2 ◀");
 });
 
 test("text fields have a label and no rules", async () => {
   const { ui } = await ask([question]);
   ui.press("\t");
   ui.press("note");
-  const context = stripVTControlCharacters(ui.widget.render(80).join("\n"));
+  const context = stripVTControlCharacters(ui.render(80).slice(1, -1).join("\n"));
   assert.match(context, /^ {5}Context: note/m);
   ui.press("\x1b");
   ui.press("\x1b[B");
   ui.press("\x1b[B");
   ui.press("\r");
   ui.press("free");
-  const lines = ui.widget.render(80).map(line => stripVTControlCharacters(line));
+  const lines = ui.render(80).slice(1, -1).map(line => stripVTControlCharacters(line));
   const other = lines.findIndex(line => line.includes("3. Type something."));
   assert.match(lines[other + 1], /^ {5}Answer: free/);
   for (const text of [context, lines.join("\n")]) assert.doesNotMatch(text, /[─━]/);
@@ -384,11 +451,11 @@ test("text fields have a label and no rules", async () => {
 test("Escape returns to the editor and keeps the question open; Down stops at the last choice", async () => {
   const { ui, sent } = await ask([question]);
   for (let i = 0; i < 4; i++) ui.press("\x1b[B");
-  assert.equal(ui.focused, ui.widget);
-  assert.ok(ui.widget.render(80).some(line => line.includes("> 3. Type something.")));
+  assert.ok(ui.answering);
+  assert.ok(ui.render(80).some(line => line.includes("> 3. Type something.")));
   ui.press("\x1b");
-  assert.equal(ui.focused, ui.editor);
-  assert.ok(ui.widget);
+  assert.ok(!ui.answering);
+  assert.ok(ui.open);
   assert.deepEqual(sent, []);
 });
 
@@ -399,12 +466,12 @@ test("Ctrl+C clears a text field first and cancels only when it is empty", async
     ui.press("draft");
     ui.press("\x03");
     assert.deepEqual(sent, [], "the first Ctrl+C clears the text");
-    assert.doesNotMatch(ui.widget.render(80).join("\n"), /draft/);
+    assert.doesNotMatch(ui.render(80).join("\n"), /draft/);
     ui.press("\x03");
     assert.equal(sent.length, 1);
     assert.equal(sent[0].message.details.cancelled, true);
-    assert.equal(ui.widget, undefined);
-    assert.equal(ui.focused, ui.editor);
+    assert.ok(!ui.open);
+    assert.ok(!ui.answering);
   }
 });
 
@@ -413,21 +480,19 @@ test("a later call adds pages to the open panel and each call gets its own answe
   const definition = tool({ sendMessage: (message, options) => sent.push({ message, options }) });
   const ui = fakeUi();
   await ask([question], { ui, sent, definition });
-  const panel = ui.widget;
   await ask([{ ...question, id: "priority", label: "Priority", prompt: "Which priority?" }], { ui, sent, definition });
-  assert.equal(ui.widget, panel, "one panel for both calls");
-  assert.match(panel.render(80).join("\n"), /Q1[\s\S]*Priority/);
+  assert.match(ui.render(80).join("\n"), /Q1[\s\S]*Priority/);
   ui.press("\x1b[C");
-  assert.match(panel.render(80).join("\n"), /Which priority\?/);
+  assert.match(ui.render(80).join("\n"), /Which priority\?/);
   ui.press("\r");
   assert.equal(sent.length, 1);
   assert.equal(sent[0].message.details.questions[0].id, "priority");
-  assert.ok(ui.widget, "the first call is still open");
-  assert.match(panel.render(80).join("\n"), /Which scope\?/);
+  assert.ok(ui.open, "the first call is still open");
+  assert.match(ui.render(80).join("\n"), /Which scope\?/);
   ui.press("\r");
   assert.equal(sent.length, 2);
   assert.equal(sent[1].message.details.answers[0].value, "small");
-  assert.equal(ui.widget, undefined);
+  assert.ok(!ui.open);
 });
 
 test("Ctrl+C cancels only the batch of the current page", async () => {
@@ -440,7 +505,7 @@ test("Ctrl+C cancels only the batch of the current page", async () => {
   assert.equal(sent.length, 1);
   assert.equal(sent[0].details.cancelled, true);
   assert.equal(sent[0].content, "User cancelled the questionnaire");
-  assert.ok(ui.widget);
+  assert.ok(ui.open);
 });
 
 test("an aborted blocking call cancels its batch", async () => {
@@ -450,7 +515,7 @@ test("an aborted blocking call cancels its batch", async () => {
   controller.abort();
   const result = await pending;
   assert.equal(result.details.cancelled, true);
-  assert.equal(ui.widget, undefined);
+  assert.ok(!ui.open);
 });
 
 test("the answer message renders as question and answer pairs", () => {
@@ -510,4 +575,116 @@ test("peer interaction detection counts questionnaire and historical answers", t
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), expected, name);
   }
+});
+
+test("an idle agent with open questions reports blocked to hcom after hcom's own settle write", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const saved = process.env.HCOM_INSTANCE_NAME;
+  process.env.HCOM_INSTANCE_NAME = "fema";
+  t.after(() => { if (saved === undefined) delete process.env.HCOM_INSTANCE_NAME; else process.env.HCOM_INSTANCE_NAME = saved; });
+  const handlers = new Map();
+  const calls = [];
+  const definition = tool({
+    on: (event, handler) => handlers.set(event, handler),
+    sendMessage() {},
+    exec: async (command, args) => { calls.push([command, ...args]); return { code: 0, stdout: "", stderr: "" }; },
+  });
+  const ui = fakeUi();
+  let idle = true;
+  const ctx = { isIdle: () => idle };
+  handlers.get("agent_settled")({}, ctx);
+  t.mock.timers.tick(BLOCKED_DELAY_MS);
+  assert.deepEqual(calls, [], "no open questions, no status");
+  await ask([question], { ui, definition });
+  handlers.get("agent_settled")({}, ctx);
+  t.mock.timers.tick(BLOCKED_DELAY_MS - 1);
+  assert.deepEqual(calls, [], "waits for hcom's own listening write");
+  t.mock.timers.tick(1);
+  assert.deepEqual(calls, [["hcom", "pi-status", "--name", "fema", "--status", "blocked", "--context", "approval", "--detail", "question"]]);
+  idle = false;
+  handlers.get("agent_settled")({}, ctx);
+  t.mock.timers.tick(BLOCKED_DELAY_MS);
+  assert.equal(calls.length, 1, "a busy agent is not blocked");
+  idle = true;
+  handlers.get("agent_settled")({}, ctx);
+  ui.press("\r");
+  t.mock.timers.tick(BLOCKED_DELAY_MS);
+  assert.equal(calls.length, 1, "an answered panel is not blocked");
+});
+
+test("withdraw takes back an open call by question id without an answer message", async () => {
+  const sent = [];
+  const definition = tool({ sendMessage: message => sent.push(message) });
+  const ui = fakeUi();
+  await ask([question], { ui, sent, definition });
+  await ask([{ ...question, id: "priority", label: "Priority" }, { ...question, id: "owner", label: "Owner" }], { ui, sent, definition });
+  const result = await definition.execute("w", { questions: [], withdraw: ["owner", "gone"] }, undefined, undefined, { mode: "tui", ui });
+  assert.deepEqual(result.details.withdrawn, ["priority", "owner"], "the whole call goes");
+  assert.match(result.content[0].text, /Withdrew priority, owner\. No answer will arrive for them\./);
+  assert.match(result.content[0].text, /Not open: gone/);
+  assert.deepEqual(sent, [], "a withdrawn call sends no message, so it cannot start a turn");
+  assert.ok(ui.open, "the other call stays");
+  assert.doesNotMatch(ui.render(80).join("\n"), /Priority|Owner/);
+  await definition.execute("w", { questions: [], withdraw: ["scope"] }, undefined, undefined, { mode: "tui", ui });
+  assert.ok(!ui.open);
+  assert.deepEqual(sent, []);
+});
+
+test("the panel shows no key guide", async () => {
+  const { ui } = await ask([question, { ...question, id: "two" }]);
+  for (const keys of [[], ["\t"], ["\x1b", "\x1b[B", "\x1b[B", "\r"]]) {
+    for (const key of keys) ui.press(key);
+    assert.doesNotMatch(ui.render(80).join("\n"), /Enter|Esc|Ctrl\+C|Left\/Right|Up\/Down/);
+  }
+});
+
+test("a one-question call answers at once beside a group that waits for its send tab", async () => {
+  const sent = [];
+  const definition = tool({ sendMessage: message => sent.push(message) });
+  const ui = fakeUi();
+  await ask([{ ...question, id: "a", label: "A" }, { ...question, id: "b", label: "B" }], { ui, sent, definition });
+  await ask([{ ...question, id: "solo", label: "Solo" }], { ui, sent, definition });
+  const bar = stripVTControlCharacters(ui.render(80)[1]);
+  assert.match(bar, /^ *\( +A +B +✓ +\) +Solo *$/, "Solo stands outside the brackets, without a send tab");
+  ui.press("\r");
+  assert.deepEqual(sent, [], "page A is answered, its group waits for its send tab");
+  ui.press("\x1b[C");
+  ui.press("\x1b[C");
+  ui.press("\r");
+  assert.equal(sent.length, 1, "the one-question call answers at once");
+  assert.deepEqual(sent[0].details.questions.map(q => q.id), ["solo"]);
+  const review = stripVTControlCharacters(ui.render(80).join("\n"));
+  assert.match(review, /A: Small/, "after Solo settles, its place goes to the send tab before it");
+  assert.match(review, /Unanswered: B/);
+  ui.press("\r");
+  assert.equal(sent.length, 1, "Enter on the send tab of an incomplete group does nothing");
+  ui.press("\x1b[D");
+  ui.press("\r");
+  ui.press("\r");
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1].details.answers.map(a => a.id), ["a", "b"], "one message with both answers");
+  assert.ok(!ui.open);
+});
+
+test("each group has its own send tab: Enter and Ctrl+C affect only that group", async () => {
+  const sent = [];
+  const definition = tool({ sendMessage: message => sent.push(message) });
+  const ui = fakeUi();
+  await ask([{ ...question, id: "a", label: "A" }, { ...question, id: "b", label: "B" }], { ui, sent, definition });
+  await ask([{ ...question, id: "c", label: "C" }, { ...question, id: "d", label: "D" }], { ui, sent, definition });
+  assert.match(stripVTControlCharacters(ui.render(80)[1]), /^ *\( +A +B +✓ +\) *\( +C +D +✓ +\) *$/);
+  for (let i = 0; i < 2; i++) ui.press("\r");
+  ui.press("\x1b[C");
+  ui.press("\r");
+  ui.press("\r");
+  assert.equal(sent.length, 0, "answering C and D sends nothing yet");
+  ui.press("\x03");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].details.cancelled, true);
+  assert.deepEqual(sent[0].details.questions.map(q => q.id), ["c", "d"], "Ctrl+C on the second send tab cancels only that group");
+  assert.match(stripVTControlCharacters(ui.render(80).join("\n")), /A: Small[\s\S]*B: Small/, "the first group stays, on its send tab");
+  ui.press("\r");
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1].details.answers.map(a => a.id), ["a", "b"]);
+  assert.ok(!ui.open);
 });

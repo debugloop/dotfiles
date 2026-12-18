@@ -12,6 +12,7 @@ import {
 	Key,
 	Markdown,
 	matchesKey,
+	stripTerminalSequences,
 	truncateToWidth,
 	type TUI,
 	visibleWidth,
@@ -49,6 +50,8 @@ export interface QuestionnaireResult {
 	cancelled: boolean;
 	/** The call returned before the answer. The answer arrives later as a message. */
 	pending?: boolean;
+	/** Question ids the call took back. Set only on a call that withdraws. */
+	withdrawn?: string[];
 }
 
 /** The questions of one questionnaire call. settle runs once, with the answers or a cancellation. */
@@ -65,8 +68,11 @@ interface Page {
 	prompt: Markdown;
 }
 
+/** A tab: a question page, or the send tab that closes a call with several questions. */
+type Tab = { page: Page } | { send: Batch };
+
 export interface FormEvents {
-	/** The user moved down out of the panel. Give focus back to the editor. */
+	/** The user left the panel with Escape or Left. Give the keys back to the prompt box. */
 	onLeave(): void;
 	/** The last open batch settled. Remove the panel. */
 	onEmpty(): void;
@@ -74,10 +80,15 @@ export interface FormEvents {
 
 export type FormTheme = Pick<Theme, "fg" | "bg" | "bold">;
 
+/** The send tab that closes a call with several questions. */
+const SEND = "✓";
+
 export class QuestionForm implements Component, Focusable {
-	private hasFocus = false;
+	/** True while the panel replaces the prompt box. The footer hints depend on it. */
+	focused = false;
 	private batches: Batch[] = [];
 	private pages: Page[] = [];
+	private tabs: Tab[] = [];
 	private tab = 0;
 	private optionIndex = 0;
 	private inputMode: "custom" | "context" | null = null;
@@ -110,7 +121,7 @@ export class QuestionForm implements Component, Focusable {
 
 	/** Adds a batch as new pages after the open ones. The current page stays selected. */
 	add(batch: Batch): void {
-		const current = this.pages[this.tab];
+		const current = this.tabs[this.tab];
 		const markdownTheme = getMarkdownTheme();
 		this.batches.push(batch);
 		for (const question of batch.questions) {
@@ -121,9 +132,26 @@ export class QuestionForm implements Component, Focusable {
 				prompt: new Markdown(question.prompt, 0, 0, markdownTheme, { color: (text) => this.theme.fg("text", text) }),
 			});
 		}
-		if (current) this.tab = this.pages.indexOf(current);
+		this.rebuildTabs();
+		if (current) this.tab = this.indexOf(current);
 		else this.selectTab(0);
 		this.refresh();
+	}
+
+	/**
+	 * Lays out the tabs: each call with several questions becomes a group of its pages and a send
+	 * tab; a call with one question is a single page, because its answer settles it.
+	 */
+	private rebuildTabs(): void {
+		this.tabs = this.batches.flatMap((batch): Tab[] => {
+			const pages = this.pages.filter((p) => p.batch === batch).map((page) => ({ page }));
+			return batch.questions.length > 1 ? [...pages, { send: batch }] : pages;
+		});
+	}
+
+	/** The index of a tab, matched by its page or its batch, since tabs are rebuilt. */
+	private indexOf(tab: Tab): number {
+		return this.tabs.findIndex((t) => ("page" in t && "page" in tab ? t.page === tab.page : "send" in t && "send" in tab && t.send === tab.send));
 	}
 
 	/** Cancels one batch, for example when its tool call is aborted. */
@@ -132,20 +160,33 @@ export class QuestionForm implements Component, Focusable {
 		if (batch) this.settle([batch], true);
 	}
 
+	/**
+	 * Removes the open calls that ask any of these question ids, without an answer. Their settle
+	 * callbacks do not run. Returns the withdrawn ids.
+	 */
+	withdraw(ids: string[]): string[] {
+		const wanted = new Set(ids);
+		const batches = this.batches.filter((b) => b.questions.some((q) => wanted.has(q.id)));
+		if (batches.length) this.settle(batches, true, false);
+		return batches.flatMap((b) => b.questions.map((q) => q.id));
+	}
+
 	/** Cancels every open batch. */
 	cancelAll(): void {
 		this.settle([...this.batches], true);
 	}
 
-	/** Set by the TUI. The footer hint changes with focus. */
-	get focused(): boolean {
-		return this.hasFocus;
+	/** Open questions: one per page, answered or not, until their call settles. */
+	get count(): number {
+		return this.pages.length;
 	}
 
-	set focused(value: boolean) {
-		if (value === this.hasFocus) return;
-		this.hasFocus = value;
-		this.cachedLines = undefined;
+	/** One dim line per question, shown below the prompt box while the user types: a reminder, not a call to act. */
+	summary(width: number): string[] {
+		return this.pages.map((p, i) => {
+			const first = stripTerminalSequences(p.prompt.render(width).find((line) => line.trim() !== "") ?? "").trim();
+			return this.theme.fg("dim", truncateToWidth(` ${i + 1}. ${p.question.label}: ${first}`, width));
+		});
 	}
 
 	get isEmpty(): boolean {
@@ -157,17 +198,8 @@ export class QuestionForm implements Component, Focusable {
 		for (const page of this.pages) page.prompt.invalidate();
 	}
 
-	// Batches with more than one question wait for a review on the Submit page.
-	private get hasSubmitPage(): boolean {
-		return this.batches.some((b) => b.questions.length > 1);
-	}
-
 	private get isMulti(): boolean {
-		return this.pages.length > 1 || this.hasSubmitPage;
-	}
-
-	private get totalTabs(): number {
-		return this.pages.length + (this.hasSubmitPage ? 1 : 0);
+		return this.tabs.length > 1;
 	}
 
 	private refresh(): void {
@@ -175,8 +207,8 @@ export class QuestionForm implements Component, Focusable {
 		this.tui.requestRender();
 	}
 
-	private settle(batches: Batch[], cancelled: boolean): void {
-		const current = this.pages[this.tab];
+	private settle(batches: Batch[], cancelled: boolean, notify = true): void {
+		const current = this.tabs[this.tab];
 		const done = new Set(batches);
 		this.batches = this.batches.filter((b) => !done.has(b));
 		const removed = this.pages.filter((p) => done.has(p.batch));
@@ -185,23 +217,31 @@ export class QuestionForm implements Component, Focusable {
 			const answers = cancelled
 				? []
 				: removed.flatMap((p) => (p.batch === batch && this.answers.get(p.key) ? [this.answers.get(p.key)!] : []));
-			batch.settle({ questions: batch.questions, answers, cancelled });
+			if (notify) batch.settle({ questions: batch.questions, answers, cancelled });
 		}
 		for (const page of removed) {
 			this.answers.delete(page.key);
 			this.contextDrafts.delete(page.key);
 		}
+		this.rebuildTabs();
 		if (this.batches.length === 0) {
 			this.events.onEmpty();
 			return;
 		}
-		// Stay on the page that was current, or on the page that moved into its place.
-		const kept = current ? this.pages.indexOf(current) : -1;
-		this.selectTab(kept >= 0 ? kept : Math.min(this.tab, this.totalTabs - 1));
+		// Stay on the tab that was current, or on the tab that moved into its place.
+		const kept = current ? this.indexOf(current) : -1;
+		this.selectTab(kept >= 0 ? kept : Math.min(this.tab, this.tabs.length - 1));
 	}
 
 	private currentPage(): Page | undefined {
-		return this.pages[this.tab];
+		const tab = this.tabs[this.tab];
+		return tab && "page" in tab ? tab.page : undefined;
+	}
+
+	/** The call whose send tab is current, if any. */
+	private currentSend(): Batch | undefined {
+		const tab = this.tabs[this.tab];
+		return tab && "send" in tab ? tab.send : undefined;
 	}
 
 	private currentOptions(): RenderOption[] {
@@ -214,10 +254,6 @@ export class QuestionForm implements Component, Focusable {
 
 	private batchAnswered(batch: Batch): boolean {
 		return this.pages.every((p) => p.batch !== batch || this.answers.has(p.key));
-	}
-
-	private reviewBatches(): Batch[] {
-		return this.batches.filter((b) => b.questions.length > 1);
 	}
 
 	private selectTab(index: number): void {
@@ -233,7 +269,7 @@ export class QuestionForm implements Component, Focusable {
 			this.settle([page.batch], false);
 			return;
 		}
-		this.selectTab(Math.min(this.tab + 1, this.totalTabs - 1));
+		this.selectTab(Math.min(this.tab + 1, this.tabs.length - 1));
 	}
 
 	private saveAnswer(page: Page, value: string, label: string, wasCustom: boolean, index?: number, context?: string): void {
@@ -294,8 +330,8 @@ export class QuestionForm implements Component, Focusable {
 				return;
 			}
 			this.inputMode = null;
-			const page = this.currentPage();
-			this.settle(page ? [page.batch] : this.reviewBatches(), true);
+			const batch = this.currentPage()?.batch ?? this.currentSend();
+			if (batch) this.settle([batch], true);
 			return;
 		}
 
@@ -325,20 +361,17 @@ export class QuestionForm implements Component, Focusable {
 			return;
 		}
 		if (this.isMulti && matchesKey(data, Key.right)) {
-			this.selectTab((this.tab + 1) % this.totalTabs);
+			this.selectTab((this.tab + 1) % this.tabs.length);
 			return;
 		}
 
-		if (!page) {
-			// Submit page
-			if (matchesKey(data, Key.enter)) {
-				const ready = this.reviewBatches().filter((b) => this.batchAnswered(b));
-				if (ready.length) this.settle(ready, false);
-			} else if (matchesKey(data, Key.escape)) {
-				this.events.onLeave();
-			}
+		const send = this.currentSend();
+		if (send) {
+			if (matchesKey(data, Key.enter) && this.batchAnswered(send)) this.settle([send], false);
+			else if (matchesKey(data, Key.escape)) this.events.onLeave();
 			return;
 		}
+		if (!page) return;
 
 		if (matchesKey(data, Key.tab) && opts[this.optionIndex]) {
 			this.startInput(opts[this.optionIndex].isOther ? "custom" : "context");
@@ -380,18 +413,6 @@ export class QuestionForm implements Component, Focusable {
 		const lines: string[] = [];
 		const renderWidth = Math.max(1, width);
 
-		// Without focus the panel shrinks to one line per question, so it does not crowd the screen.
-		if (!this.focused) {
-			for (const p of this.pages) {
-				const first = p.prompt.render(renderWidth).find((line) => line.trim() !== "")?.trim() ?? "";
-				const mark = this.answers.has(p.key) ? theme.fg("success", "[x]") : theme.fg("warning", "[?]");
-				lines.push(truncateToWidth(` ${mark} ${theme.fg("accent", p.question.label)} ${first}`, renderWidth));
-			}
-			lines.push(truncateToWidth(theme.fg("dim", " Left in an empty editor answers"), renderWidth));
-			this.cachedWidth = width;
-			this.cachedLines = lines;
-			return lines;
-		}
 		const page = this.currentPage();
 		const opts = this.currentOptions();
 
@@ -409,29 +430,22 @@ export class QuestionForm implements Component, Focusable {
 			}
 		};
 
-		lines.push(theme.fg("accent", "-".repeat(renderWidth)));
-
+		// Calls with several questions sit in brackets and end in a send tab; single questions stand alone.
 		if (this.isMulti) {
-			const tabs: string[] = [];
-			for (let i = 0; i < this.pages.length; i++) {
-				const isActive = i === this.tab;
-				const isAnswered = this.answers.has(this.pages[i].key);
-				const text = ` ${isAnswered ? "[x]" : "[ ]"} ${this.pages[i].question.label} `;
-				const styled = isActive
-					? theme.bg("selectedBg", theme.fg("text", text))
-					: theme.fg(isAnswered ? "success" : "muted", text);
-				tabs.push(`${styled} `);
-			}
-			if (this.hasSubmitPage) {
-				const canSubmit = this.reviewBatches().some((b) => this.batchAnswered(b));
-				const submitText = " Submit ";
-				tabs.push(
-					!page
-						? theme.bg("selectedBg", theme.fg("text", submitText))
-						: theme.fg(canSubmit ? "success" : "dim", submitText),
-				);
-			}
-			addWrappedWithPrefix(" ", tabs.join(""));
+			const parts: string[] = [];
+			const mark = (text: string, active: boolean, color: "success" | "muted" | "dim") =>
+				active ? theme.bg("selectedBg", theme.fg("text", ` ${text} `)) : theme.fg(color, ` ${text} `);
+			this.tabs.forEach((tab, i) => {
+				const active = i === this.tab;
+				if ("send" in tab) {
+					parts.push(mark(SEND, active, this.batchAnswered(tab.send) ? "success" : "dim"), theme.fg("dim", ")"));
+					return;
+				}
+				const grouped = tab.page.batch.questions.length > 1;
+				if (grouped && tab.page.batch.questions[0] === tab.page.question) parts.push(theme.fg("dim", "("));
+				parts.push(mark(tab.page.question.label, active, this.answers.has(tab.page.key) ? "success" : "muted"));
+			});
+			addWrappedWithPrefix(" ", parts.join(""));
 			lines.push("");
 		}
 
@@ -476,11 +490,11 @@ export class QuestionForm implements Component, Focusable {
 			lines.push("");
 			renderOptions();
 		} else {
-			addWrappedWithPrefix(" ", theme.fg("accent", theme.bold("Ready to submit")));
-			lines.push("");
+			// The send tab lists its own call's answers. Enter sends them, Ctrl+C cancels this call only.
+			const batch = this.currentSend();
 			const missing: string[] = [];
 			for (const p of this.pages) {
-				if (p.batch.questions.length === 1) continue;
+				if (p.batch !== batch) continue;
 				const answer = this.answers.get(p.key);
 				if (!answer) {
 					missing.push(p.question.label);
@@ -490,26 +504,11 @@ export class QuestionForm implements Component, Focusable {
 				addWrappedWithPrefix(" ", `${theme.fg("muted", `${p.question.label}: `)}${theme.fg("text", prefix + answer.label)}`);
 				if (answer.context) addWrappedWithPrefix("   ", theme.fg("muted", `Context: ${answer.context}`));
 			}
-			lines.push("");
-			if (missing.length === 0) addWrappedWithPrefix(" ", theme.fg("success", "Press Enter to submit"));
-			else addWrappedWithPrefix(" ", theme.fg("warning", `Unanswered: ${missing.join(", ")}`));
+			if (missing.length) {
+				lines.push("");
+				addWrappedWithPrefix(" ", theme.fg("warning", `Unanswered: ${missing.join(", ")}`));
+			}
 		}
-
-		lines.push("");
-		if (inputMode === "custom") {
-			addWrappedWithPrefix(" ", theme.fg("dim", "Enter submits | Esc goes back | Shift+Enter adds a line | Ctrl+C clears, then cancels"));
-		} else if (inputMode === "context") {
-			addWrappedWithPrefix(
-				" ",
-				theme.fg("dim", "Enter confirms choice + context | Tab/Esc go back | Shift+Enter adds a line | Ctrl+C clears, then cancels"),
-			);
-		} else if (!inputMode) {
-			const help = this.isMulti
-				? "Left/Right pages, Left at first: editor | Up/Down choice | Tab context | Enter confirm | Esc editor | Ctrl+C cancel"
-				: "Up/Down choice | Tab context | Enter confirm | Left/Esc editor | Ctrl+C cancel";
-			addWrappedWithPrefix(" ", theme.fg("dim", help));
-		}
-		lines.push(theme.fg("accent", "-".repeat(renderWidth)));
 
 		this.cachedWidth = width;
 		this.cachedLines = lines;

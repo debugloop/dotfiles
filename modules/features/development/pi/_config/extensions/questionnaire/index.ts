@@ -7,8 +7,26 @@
  * With `wait: true` the call blocks until the user answers, as before.
  */
 
-import { type ExtensionAPI, type ExtensionContext, getMarkdownTheme, type Theme } from "@earendil-works/pi-coding-agent";
-import { type Component, Container, isKeyRelease, Key, Markdown, matchesKey, Text, type TUI } from "@earendil-works/pi-tui";
+import {
+	CustomEditor,
+	type ExtensionAPI,
+	type ExtensionContext,
+	getMarkdownTheme,
+	type Theme,
+} from "@earendil-works/pi-coding-agent";
+import {
+	type Component,
+	Container,
+	type EditorComponent,
+	Key,
+	Markdown,
+	matchesKey,
+	sliceByColumn,
+	stripTerminalSequences,
+	Text,
+	type TUI,
+	visibleWidth,
+} from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { headlessAgent, headlessQuestion } from "../hcom-headless/index.ts";
 import { type Question, QuestionForm, type QuestionnaireResult } from "./form.ts";
@@ -33,7 +51,13 @@ const QuestionSchema = Type.Object({
 });
 
 const QuestionnaireParams = Type.Object({
-	questions: Type.Array(QuestionSchema, { description: "Questions to ask the user" }),
+	questions: Type.Array(QuestionSchema, { description: "Questions to ask the user. Empty when you only withdraw." }),
+	withdraw: Type.Optional(
+		Type.Array(Type.String(), {
+			description:
+				"Ids of open questions to take back, for example after the user answered in chat or the work made them moot. Withdraws each whole call that asks one of them. No answer message follows.",
+		}),
+	),
 	wait: Type.Optional(
 		Type.Boolean({
 			description:
@@ -43,7 +67,6 @@ const QuestionnaireParams = Type.Object({
 });
 
 const ANSWER_MESSAGE = "questionnaire-answer";
-const WIDGET = "questionnaire";
 
 /** The text the model reads for a settled batch. */
 export function answerText(result: QuestionnaireResult): string {
@@ -95,31 +118,45 @@ function errorResult(
 	};
 }
 
-/** The focused component. Pi's TUI class has this method, but its public TUI interface does not declare it. */
-function focusedComponent(tui: TUI): Component | null | undefined {
-	return (tui as TUI & { getFocusedComponent?(): Component | null }).getFocusedComponent?.();
+/** The badge on the editor's top rule: `N ◀` for N open questions, the mirror of the jobs badge `▶ N`. Left opens them. */
+export function questionBadge(count: number): string {
+	return count ? `${count} ◀` : "";
 }
 
 /**
- * The question panel of one session: creates it on the first open batch, moves keyboard focus
- * between it and the editor, and removes it when the last batch settles.
+ * Puts the badge on the left of the editor's top rule, in its spare rule cells. Like the background
+ * jobs badge on the right, it never adds a row or covers text: a rule without spare cells stays.
+ */
+export function leftBorderBadge(lines: string[], width: number, badge: string, style: (text: string) => string): string[] {
+	if (!badge || !lines.length) return lines;
+	const prefix = `─ ${badge} `;
+	const size = visibleWidth(prefix);
+	const lead = stripTerminalSequences(lines[0]).match(/^─+/)?.[0].length ?? 0;
+	if (size + 1 > lead || size > width) return lines;
+	return [style(prefix) + sliceByColumn(lines[0], size, width - size), ...lines.slice(1)];
+}
+
+/**
+ * The question panel of one session. It wraps the prompt box: while the user answers, the panel
+ * renders in the prompt box's place and takes its keys. While the user types, the prompt box shows
+ * a `◀ N` badge on its top rule and one line per question below it. Left in an empty prompt box,
+ * or a new question while the prompt box is empty, opens the panel.
  */
 class Panel {
 	private form: QuestionForm | undefined;
+	private active = false;
 	private tui: TUI | undefined;
-	private returnFocus: Component | null = null;
-	private unsubscribe: (() => void) | undefined;
+	private restoreEditor: (() => void) | undefined;
 	private nextId = 0;
 
-	/**
-	 * Shows the questions and calls settle once with the result. The panel takes focus, unless the
-	 * user is typing in the editor: then keys could answer by accident, and Left enters the panel later.
-	 */
+	/** Shows the questions and calls settle once with the result. */
 	ask(ctx: ExtensionContext, questions: Question[], settle: (result: QuestionnaireResult) => void): string {
 		const id = `b${++this.nextId}`;
-		if (!this.form) this.open(ctx);
+		this.install(ctx);
 		this.form!.add({ id, questions, settle });
-		if (ctx.ui.getEditorText() === "") this.enter();
+		// Keys go to the panel at once, unless the user is typing: then keys could answer by accident.
+		if (ctx.ui.getEditorText() === "") this.active = true;
+		this.update();
 		return id;
 	}
 
@@ -127,75 +164,128 @@ class Panel {
 		this.form?.cancel(batchId);
 	}
 
-	/** Removes the panel without answers. For session shutdown. */
-	close(ctx: ExtensionContext | undefined): void {
+	/** Takes back open calls by question id, without answer messages. Returns the withdrawn ids. */
+	withdraw(ids: string[]): string[] {
+		return this.form?.withdraw(ids) ?? [];
+	}
+
+	/** True while at least one call waits for the user. */
+	get isOpen(): boolean {
+		return this.form !== undefined && !this.form.isEmpty;
+	}
+
+	/** Removes the panel without answers and restores the prompt box. For session shutdown. */
+	close(): void {
 		const form = this.form;
 		this.form = undefined;
 		form?.cancelAll();
-		this.teardown(ctx);
-	}
-
-	private open(ctx: ExtensionContext): void {
-		// Pi calls the widget factory at once, so this.form exists when setWidget returns.
-		ctx.ui.setWidget(WIDGET, (tui, theme) => {
-			this.tui = tui;
-			this.form = new QuestionForm(tui, theme, {
-				onLeave: () => this.leave(),
-				onEmpty: () => {
-					this.form = undefined;
-					this.teardown(ctx);
-				},
-			});
-			return this.form;
-		});
-		// Left in an empty editor moves into the panel: the editor has no use for it there.
-		// Raw input, because Pi gives extension shortcuts only to the editor.
-		this.unsubscribe = ctx.ui.onTerminalInput((data) => {
-			if (!this.form || !this.tui || isKeyRelease(data) || !matchesKey(data, Key.left)) return undefined;
-			const focused = focusedComponent(this.tui);
-			if (focused === this.form || ctx.ui.getEditorText() !== "") return undefined;
-			if (!focused || typeof (focused as { getText?: unknown }).getText !== "function") return undefined;
-			this.enter();
-			return { consume: true };
-		});
-	}
-
-	private enter(): void {
-		if (!this.form || !this.tui) return;
-		const focused = focusedComponent(this.tui);
-		if (focused === this.form) return;
-		this.returnFocus = focused ?? null;
-		this.tui.setFocus(this.form);
-		this.tui.requestRender();
-	}
-
-	private leave(): void {
-		if (!this.tui) return;
-		this.tui.setFocus(this.returnFocus);
-		this.returnFocus = null;
-		this.tui.requestRender();
-	}
-
-	private teardown(ctx: ExtensionContext | undefined): void {
-		if (this.tui && this.returnFocus) this.leave();
-		this.unsubscribe?.();
-		this.unsubscribe = undefined;
+		this.active = false;
+		this.restoreEditor?.();
+		this.restoreEditor = undefined;
 		this.tui = undefined;
-		ctx?.ui.setWidget(WIDGET, undefined);
 	}
+
+	/**
+	 * Wraps the current prompt box once per session and keeps the wrapper until shutdown: Pi builds a
+	 * new prompt box on every swap, and the new one starts with an empty prompt history.
+	 */
+	install(ctx: ExtensionContext): void {
+		if (this.restoreEditor) return;
+		const previous = ctx.ui.getEditorComponent();
+		const factory: NonNullable<ReturnType<typeof ctx.ui.getEditorComponent>> = (tui, editorTheme, keybindings) => {
+			this.tui = tui;
+			const editor = previous?.(tui, editorTheme, keybindings) ?? new CustomEditor(tui, editorTheme, keybindings, { embedWorkingStatus: true });
+			this.form ??= new QuestionForm(tui, ctx.ui.theme, {
+				onLeave: () => this.setActive(false),
+				onEmpty: () => this.setActive(false),
+			});
+			return this.wrap(editor, ctx.ui.theme);
+		};
+		ctx.ui.setEditorComponent(factory);
+		this.restoreEditor = () => {
+			if (ctx.ui.getEditorComponent() === factory) ctx.ui.setEditorComponent(previous);
+		};
+	}
+
+	private wrap<E extends EditorComponent>(editor: E, theme: Theme): E {
+		const baseRender = editor.render.bind(editor);
+		const baseInput = editor.handleInput.bind(editor);
+		const panel = this;
+		editor.render = (width: number) => {
+			const form = panel.form;
+			if (!form || form.isEmpty) return baseRender(width);
+			// The panel takes the place of the prompt box, between plain rules in the prompt box colour.
+			// Like the jobs view, it shows only its own content: no badges or status from other extensions.
+			if (panel.active) {
+				const rule = (editor.borderColor ?? ((text: string) => theme.fg("borderMuted", text)))("─".repeat(Math.max(0, width)));
+				return [rule, ...form.render(width), rule];
+			}
+			// The badge takes the rule's own colour, which follows the thinking level.
+			const style = editor.borderColor ?? ((text: string) => theme.fg("borderMuted", text));
+			const lines = leftBorderBadge([...baseRender(width)], width, questionBadge(form.count), style);
+			return [...lines, ...form.summary(width)];
+		};
+		editor.handleInput = (data: string) => {
+			const form = panel.form;
+			if (form && !form.isEmpty) {
+				if (panel.active) {
+					form.handleInput(data);
+					return;
+				}
+				if (matchesKey(data, Key.left) && editor.getText() === "") {
+					panel.setActive(true);
+					return;
+				}
+			}
+			baseInput(data);
+		};
+		return editor;
+	}
+
+	private setActive(active: boolean): void {
+		this.active = active;
+		this.update();
+	}
+
+	private update(): void {
+		if (this.form) this.form.focused = this.active;
+		this.form?.invalidate();
+		this.tui?.requestRender();
+	}
+
+
 }
+
+/** Time for the hcom integration to write `listening` after a run settles, before we write `blocked`. */
+export const BLOCKED_DELAY_MS = 1_000;
 
 export default function questionnaire(pi: ExtensionAPI) {
 	const panel = new Panel();
 	let shuttingDown = false;
-	let lastCtx: ExtensionContext | undefined;
+	let blockedTimer: ReturnType<typeof setTimeout> | undefined;
 
-	pi.on?.("session_start", () => {
+	// An idle agent with open questions waits for the user. hcom shows that as `blocked`, which
+	// boards read as "needs you". hcom resets the status itself on the next tool call or run.
+	pi.on?.("agent_settled", (_event, ctx) => {
+		const name = process.env.HCOM_INSTANCE_NAME;
+		if (!name || !panel.isOpen) return;
+		clearTimeout(blockedTimer);
+		blockedTimer = setTimeout(() => {
+			if (shuttingDown || !panel.isOpen || !ctx.isIdle()) return;
+			const args = ["pi-status", "--name", name, "--status", "blocked", "--context", "approval", "--detail", "question"];
+			void pi.exec("hcom", args, { timeout: 10_000 }).catch(() => {});
+		}, BLOCKED_DELAY_MS);
+		blockedTimer.unref?.();
+	});
+
+	pi.on?.("session_start", (_event, ctx) => {
 		shuttingDown = false;
+		if (ctx.mode === "tui" && !headlessAgent(process.env)) panel.install(ctx);
 	});
 	pi.on?.("session_shutdown", () => {
 		shuttingDown = true;
-		panel.close(lastCtx);
+		clearTimeout(blockedTimer);
+		panel.close();
 	});
 
 	pi.registerMessageRenderer?.<QuestionnaireResult>(ANSWER_MESSAGE, (message, { outputPad }, theme) =>
@@ -217,6 +307,7 @@ export default function questionnaire(pi: ExtensionAPI) {
 			"questionnaire returns at once by default and the answer arrives later as a message. Continue with work that does not depend on the answer. Never assume an answer. When nothing useful remains, end your turn: the answer starts a new turn.",
 			"Use questionnaire with wait: true only when you must have the answer inside the current turn.",
 			"A new questionnaire call while questions are open adds pages to the same panel. Do not ask a question again while it is open.",
+			"When an open question no longer matters, for example because the user answered it in chat, withdraw it with questionnaire's withdraw parameter and its id.",
 		],
 		parameters: QuestionnaireParams,
 		executionMode: "sequential",
@@ -233,8 +324,17 @@ export default function questionnaire(pi: ExtensionAPI) {
 			if (ctx.mode !== "tui") {
 				return errorResult("Error: UI not available (running in non-interactive mode)");
 			}
+			const withdrawn = params.withdraw?.length ? panel.withdraw(params.withdraw) : [];
 			if (params.questions.length === 0) {
-				return errorResult("Error: No questions provided");
+				if (!params.withdraw?.length) return errorResult("Error: No questions provided");
+				const missing = params.withdraw.filter((id) => !withdrawn.includes(id));
+				const text = [
+					withdrawn.length ? `Withdrew ${withdrawn.join(", ")}. No answer will arrive for ${withdrawn.length === 1 ? "it" : "them"}.` : "",
+					missing.length ? `Not open: ${missing.join(", ")}. They were answered, cancelled or never asked.` : "",
+				]
+					.filter(Boolean)
+					.join(" ");
+				return { content: [{ type: "text", text }], details: { questions: [], answers: [], cancelled: false, withdrawn } };
 			}
 
 			// Normalize questions with defaults
@@ -244,7 +344,6 @@ export default function questionnaire(pi: ExtensionAPI) {
 				allowOther: q.allowOther !== false,
 			}));
 
-			lastCtx = ctx;
 
 			if (params.wait) {
 				const result = await new Promise<QuestionnaireResult>((resolve) => {
@@ -275,6 +374,10 @@ export default function questionnaire(pi: ExtensionAPI) {
 
 		renderCall(args, theme, _context) {
 			const qs = (args.questions as Question[]) || [];
+			const back = (args.withdraw as string[] | undefined) ?? [];
+			if (!qs.length && back.length) {
+				return new Text(theme.fg("toolTitle", theme.bold("questionnaire ")) + theme.fg("muted", `withdraw ${back.join(", ")}`), 0, 0);
+			}
 			const count = qs.length;
 			const labels = qs.map((q) => q.label || q.id).join(", ");
 			let text = theme.fg("toolTitle", theme.bold("questionnaire "));
@@ -292,6 +395,7 @@ export default function questionnaire(pi: ExtensionAPI) {
 				const text = result.content[0];
 				return new Text(text?.type === "text" ? text.text : "", 0, 0);
 			}
+			if (details.withdrawn) return new Text(theme.fg("muted", `Withdrew ${details.withdrawn.join(", ") || "nothing"}`), 0, 0);
 			if (details.pending) return new Text(theme.fg("muted", "Waiting for the answer in the panel above the editor"), 0, 0);
 			return renderAnswers(details, theme, context?.outputPad ?? 1);
 		},
