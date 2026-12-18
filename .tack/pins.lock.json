@@ -6,9 +6,9 @@
     "home-manager": "github:nix-community/home-manager",
     "impermanence": "github:nix-community/impermanence",
     "niri-autoselect-portal": "git+https://codeberg.org/debugloop/niri-autoselect-portal.git",
-    "niri-firefox-router": "github:debugloop/niri-link-router/v0.2.3",
+    "niri-firefox-router": "github:debugloop/niri-link-router",
     "nix-index-database": "github:Mic92/nix-index-database",
-    "noctalia": "github:noctalia-dev/noctalia/v5.4.1",
+    "noctalia": "github:noctalia-dev/noctalia",
     "terranix": "github:terranix/terranix",
     "agenix-rekey": "github:oddlama/agenix-rekey",
     "flake-parts": "github:hercules-ci/flake-parts",
@@ -77,7 +77,14 @@
     "repo": "niri-link-router",
     "rev": "3d28c467d03387da6922d71d71802e9174836e5a",
     "type": "github",
-    "public": true
+    "public": true,
+    "tag": "v0.2.3",
+    "version": "0.2.3",
+    "signedBy": {
+      "signer": "debugloop",
+      "keys": "sha256-99399bb30f53b6983f6058ffbc29a732ec336eaa19b01223a84c74f1d518cd26",
+      "since": "3d28c467d03387da6922d71d71802e9174836e5a"
+    }
   },
   "nix-index-database": {
     "lastModified": 1797180189,
@@ -95,7 +102,9 @@
     "repo": "noctalia",
     "rev": "815aebe1cfd79c9a18197441eea92f0b275035fc",
     "type": "github",
-    "public": true
+    "public": true,
+    "tag": "v5.4.1",
+    "version": "5.4.1"
   },
   "terranix": {
     "lastModified": 1794690605,

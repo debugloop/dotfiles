@@ -17,14 +17,13 @@ steps:
       - git switch -c nightly_update
       - git remote set-url origin https://$${CODEBERG_TOKEN}@codeberg.org/${CI_REPO}
 
-  - name: update flake inputs
+  - name: update Tack pins
     image: bash
     commands:
-      - nix flake update
-      - nix run .#write-flake
-      - echo $(git status --porcelain)
-      - test -n "$(git status --porcelain)" || exit 0
-      - git commit -am "update flake inputs"
+      - nix develop --command tack update
+      - git add .tack/pins.toml .tack/pins.lock.json
+      - if git diff --cached --quiet; then exit 0; fi
+      - git commit -m "Update Tack pins"
 
   - name: push and create pr
     image: bash

@@ -1,66 +1,64 @@
+[shorturls]
+gh = "github:{path}"
+debugloop = "github:debugloop/{path}"
+
+[signers]
+debugloop = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ3iTbLdDPe/nYHb+cX3YsHYzzvjylg5EN2TqXPsuCmz"
+
+[all_follow]
+nixpkgs = "nixpkgs"
+nixpkgs-lib = "nixpkgs"
+flake-parts = "flake-parts"
+pre-commit-hooks = "git-hooks-nix"
+treefmt-nix = "treefmt-nix"
+
 [inputs.agenix]
-url = "github:ryantm/agenix"
-follows.nixpkgs = "nixpkgs"
+url = "gh:ryantm/agenix"
 
 [inputs.compound-engineering]
-url = "github:EveryInc/compound-engineering-plugin/41216b7ec84816397f7d3d621bad2373f2fca974"
+url = "gh:EveryInc/compound-engineering-plugin/41216b7ec84816397f7d3d621bad2373f2fca974"
 type = "fetch"
 
 [inputs.disko]
-url = "github:nix-community/disko"
-follows.nixpkgs = "nixpkgs"
+url = "gh:nix-community/disko"
 
 [inputs.home-manager]
-url = "github:nix-community/home-manager"
-follows.nixpkgs = "nixpkgs"
+url = "gh:nix-community/home-manager"
 
 [inputs.impermanence]
-url = "github:nix-community/impermanence"
+url = "gh:nix-community/impermanence"
 follows.home-manager = "home-manager"
-follows.nixpkgs = "nixpkgs"
 
 [inputs.niri-autoselect-portal]
 url = "git+https://codeberg.org/debugloop/niri-autoselect-portal.git"
-follows.nixpkgs = "nixpkgs"
-follows.pre-commit-hooks = "git-hooks-nix"
 
 [inputs.niri-firefox-router]
-url = "github:debugloop/niri-link-router/v0.2.3"
-follows.nixpkgs = "nixpkgs"
-follows.pre-commit-hooks = "git-hooks-nix"
+signers = ["debugloop"]
+url = "debugloop:niri-link-router"
+tag = "v{version}"
 
 [inputs.nix-index-database]
-url = "github:Mic92/nix-index-database"
-follows.nixpkgs = "nixpkgs"
+url = "gh:Mic92/nix-index-database"
 
 [inputs.noctalia]
-url = "github:noctalia-dev/noctalia/v5.4.1"
-follows.nixpkgs = "nixpkgs"
+url = "gh:noctalia-dev/noctalia"
+tag = "v{version}"
 
 [inputs.terranix]
-url = "github:terranix/terranix"
-follows.flake-parts = "flake-parts"
-follows.nixpkgs = "nixpkgs"
+url = "gh:terranix/terranix"
 
 [inputs.agenix-rekey]
-url = "github:oddlama/agenix-rekey"
+url = "gh:oddlama/agenix-rekey"
 follows.flake-compat = "git-hooks-nix/flake-compat"
-follows.flake-parts = "flake-parts"
-follows.nixpkgs = "nixpkgs"
-follows.pre-commit-hooks = "git-hooks-nix"
-follows.treefmt-nix = "treefmt-nix"
 
 [inputs.flake-parts]
-url = "github:hercules-ci/flake-parts"
-follows.nixpkgs-lib = "nixpkgs"
+url = "gh:hercules-ci/flake-parts"
 
 [inputs.git-hooks-nix]
-url = "github:cachix/git-hooks.nix"
-follows.nixpkgs = "nixpkgs"
+url = "gh:cachix/git-hooks.nix"
 
 [inputs.nixpkgs]
-url = "github:nixos/nixpkgs/nixos-unstable"
+url = "gh:nixos/nixpkgs/nixos-unstable"
 
 [inputs.treefmt-nix]
-url = "github:numtide/treefmt-nix"
-follows.nixpkgs = "nixpkgs"
+url = "gh:numtide/treefmt-nix"

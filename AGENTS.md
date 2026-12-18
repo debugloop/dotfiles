@@ -5,8 +5,8 @@
 This flake uses [flake-parts](https://flake.parts) as its module framework. The
 entry point is `flake.nix`, which calls `mkFlake` and imports everything under
 `modules/` via `lib/import-tree.nix` — a recursive directory importer that
-auto-discovers all `.nix` files while skipping `_`-prefixed filenames (private
-helpers imported explicitly by their parent).
+discovers `.nix` files while skipping files and directories whose names start
+with `_`. Parent modules import private helpers explicitly.
 
 The module tree separates features, reusable policy profiles, concrete hosts,
 and repository tooling:
