@@ -22,11 +22,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-      - name: Update, verify and format with the new pins
-        id: pins
+      - name: Update and verify pins
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           nix develop --command bash -ec 'tack update && tack verify --base HEAD'
           git diff --exit-code HEAD -- . ':(exclude).tack/pins.lock.json'
+
+      - name: Format with the new pins
+        id: pins
+        run: |
           if git diff --quiet HEAD -- .tack/pins.lock.json; then
             echo "Pins are current."
             exit 0
