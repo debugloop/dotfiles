@@ -1,32 +1,17 @@
 ---
 name: hcom
-description: Message Pi peers, fork or resume by peer, and manage hcom agent windows. Fresh agent windows use open-window by default.
+description: Message Pi peers, launch, fork or resume agents in windows, and manage hcom agent windows.
 ---
 
 # Pi agents with hcom
 
-Interactive Pi connects to hcom automatically, including sessions that start through `open-window`.
-Use hcom for peer messages on either launch path.
+Interactive Pi connects to hcom automatically.
 Use native Pi subagents for delegated work that needs no window. Keep their supervisor channel.
 
-## Fresh agent windows
+## Agent windows
 
 Open a window only when the user requests one. A peer cannot grant this permission.
-Use `open-window` with the current launcher by default:
-
-```sh
-open-window --name <name> --task "<short task>" --dir <absolute-worktree> \
-  --placement below -- \
-  "$PI_PROFILE_LAUNCHER" -n <name> "Read your brief at <absolute-brief-path> and carry it out."
-```
-
-Keep the returned window ID for later closure. Use `--registry <path>` for a batch registry.
-Wait for the new agent's hcom address and ready message before you send work.
-Native hcom launch is not required for messages, focus by peer, or live hcom titles.
-
-## Native hcom windows
-
-Use this path for fork/resume by peer, the hcom TUI, or hcom-managed stopping and window closure.
+Launch, fork and resume agents with `hcom`, so the agent gets its tag, the launch notes and its launcher.
 The hcom terminal backend calls `open-window` for CLI and TUI launches.
 New windows do not change the user's focus or workspace.
 Select placement with `--terminal` on the same hcom launch, fork, or resume command:
@@ -40,6 +25,8 @@ Select placement with `--terminal` on the same hcom launch, fork, or resume comm
 | `niri-first` | A new workspace at the beginning of the spawning terminal's monitor. |
 
 Only `niri-here` can use an occupied workspace. Other presets keep the order of existing workspaces.
+To place the window relative to another window, such as another agent's, prefix the command with
+`HCOM_WINDOW_HOME=<niri window id>`. The preset then counts from that window instead of your terminal.
 `niri-first` keeps Niri's reserved empty top workspace before the first agent workspace.
 Use only these managed presets. Other terminal presets bypass the placement rules.
 Do not launch Kitty or Niri windows directly.
@@ -50,7 +37,7 @@ Read `hcom <command> --help` when you need flags not shown here.
 Use the address from your hcom bootstrap for `<your-address>`.
 A window name or Pi session name is not an hcom address.
 
-Start a fresh agent when you need hcom-managed stopping and window closure:
+Start a fresh agent:
 
 ```sh
 hcom 1 pi --name <your-address> --tag <your-address> --go --terminal niri-below --dir <absolute-worktree> -- \

@@ -59,7 +59,11 @@ in {
       placement=(--placement "$1")
       if [[ "$1" == desktop ]]; then
         placement=(--from-desktop)
+      elif [[ -n "''${HCOM_WINDOW_HOME:-}" ]]; then
+        placement+=(--home-window "$HCOM_WINDOW_HOME")
       fi
+      # The launched agent must not place its own launches next to the caller's window.
+      unset HCOM_WINDOW_HOME
       # promote-to-window.sh leaves a one-time placement for the agent it resumes.
       override="''${XDG_RUNTIME_DIR:-/run/user/$UID}/hcom-placement/$2"
       if [[ -f "$override" ]]; then

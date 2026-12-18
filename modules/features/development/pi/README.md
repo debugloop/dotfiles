@@ -271,25 +271,14 @@ Use separate worktrees or explicit file ownership for concurrent writers.
 ### Agent windows
 
 Every new window requires a user request, including agent and diff windows.
-For a fresh agent, use `open-window` with the current launcher by default:
-
-```sh
-open-window --name nova --task "Review the change" --dir "$PWD" \
-  --placement below -- \
-  "$PI_PROFILE_LAUNCHER" -n nova "Review the current change without edits."
-```
-
-Interactive Pi connects to hcom automatically on this path. Native launch is not required for messages.
-Direct launches also support focus by peer and live hcom titles. Programs can update their window titles.
-Keep the returned window ID for later closure, or use `--registry <path>` for a batch registry.
-Close a direct window with `niri msg action close-window --id <id>`.
+Launch, fork and resume agents with native hcom commands, so each agent gets its tag, the launch notes and its launcher.
+Close a window opened with `open-window` with `niri msg action close-window --id <id>`.
 `/clone-window [first message]` copies the current conversation into a new window.
 The copy keeps the launcher and directory. It joins hcom as a separate peer.
 In hcom, `/clone` and `/fork` also open a new window. Select a message in `/fork`.
 The copy stops before that message. Pi puts the message in the new editor for you to edit and send.
 The original session stays open. Outside hcom, `/clone` and `/fork` work as before.
 
-Use native hcom commands for fork/resume by peer, the hcom TUI, or hcom-managed stopping and window closure.
 The native backend calls `open-window` with the original hcom runner script.
 Both paths keep your focus and workspace unchanged. Select native placement on the same command:
 
@@ -309,6 +298,7 @@ hcom r nova --terminal niri-first --go
 
 Only `niri-here` can use an occupied workspace. Existing workspaces keep their relative order.
 `niri-first` keeps Niri's reserved empty top workspace before the first agent workspace.
+`HCOM_WINDOW_HOME=<niri window id>` before the command places the window relative to that window, such as another agent's, instead of the spawning terminal.
 The TUI terminal selector lists the same presets.
 A local patch lets `--terminal` on `hcom r` open a headless agent's session in a window; without the flag a resumed agent keeps its saved mode.
 `niri-desktop` places a window on the focused output. `promote-to-window.sh` resumes through it and leaves a one-time placement file in `$XDG_RUNTIME_DIR/hcom-placement/<agent>`, which the window wrapper reads instead.

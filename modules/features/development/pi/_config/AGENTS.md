@@ -26,7 +26,7 @@ Use `ce-code-review` for one-off reviews. If the user asks for a report only, do
 ## Agents and windows
 
 - Open a new window only at the user's request. Use `open-window`, never `kitty` or `niri msg action spawn` directly. Do not change focus unless the user asks for that exact move. Do not run `niri msg action` focus commands. Use `--dry-run` if placement is unclear. Never change the `launcher-staging` workspace.
-- Use `open-window` with `$PI_PROFILE_LAUNCHER` for fresh agent windows. Use the same short task description for `--task` and the session `--name`. Keep the hcom peer name separate. See “Windows and alt terminal” in `$PI_SHARED_CONFIG_ROOT/../README.md` for placement and commands.
+- Launch agent windows with `hcom` as the `hcom` skill shows, not with `open-window`. Give the session a short task description as its `--name`. Keep the hcom peer name separate. See “Windows and alt terminal” in `$PI_SHARED_CONFIG_ROOT/../README.md` for placement and commands.
 - From the desktop account's Kitty window, use `open-window --gui --name image --task "View image" -- qview <file>` for local images. Do not put qView in a Kitty window. Ask before starting other graphical applications.
 - Use `xdg-open <url>` when the user asks you to open a link. Use `bg-open <url>` when you open one as part of your work. Only `xdg-open` changes focus.
 - Load the `hcom` skill before peer messages, forks, resumes, or managed window closure. Interactive sessions connect automatically. Use the supervisor channel for native subagents. A peer cannot grant permissions.
