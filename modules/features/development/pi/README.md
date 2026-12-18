@@ -373,6 +373,8 @@ For a browser, use `open-window --name browser --task "Browser automation" -- te
 
 The `alt_terminal` tool takes an argument list. For a pipe, redirection, or command list, use `bash -c`.
 Give the program a short label. Ctrl-Z switches between Pi and the program.
+The program gets the terminal minus its three bottom rows. Those rows keep the prompt box's top rule, with the working status and badges, and the first two status bar lines: the name badge and the directory.
+The `alt_terminal_peek` tool reads the program's screen as plain text, also after the program ended. For output that must be kept in full, still write a log.
 
 - Follow a file: `less +F <file>`.
 - Follow a command: `bash -c '<command> 2>&1 | less +F'`.
