@@ -16,7 +16,7 @@ treefmt-nix = "treefmt-nix"
 url = "gh:ryantm/agenix"
 
 [inputs.pi]
-url = "git+file:///home/danieln/code/pi"
+url = "debugloop:pi"
 type = "fetch"
 
 [inputs.disko]

@@ -12,7 +12,7 @@
     "nix-index-database": "github:Mic92/nix-index-database",
     "nixpkgs": "github:nixos/nixpkgs/nixos-unstable",
     "noctalia": "github:noctalia-dev/noctalia",
-    "pi": "git+file:///home/danieln/code/pi",
+    "pi": "github:debugloop/pi",
     "terranix": "github:terranix/terranix",
     "treefmt-nix": "github:numtide/treefmt-nix"
   },
@@ -134,12 +134,14 @@
     "version": "5.8.0"
   },
   "pi": {
-    "type": "git",
-    "url": "file:///home/danieln/code/pi",
-    "ref": "HEAD",
-    "rev": "49aac01fe37bfcb2d3a45990e828c6736c25893a",
-    "narHash": "sha256-LK/y8RrYNG1mWgu8qbf/N1sqyT3dj0yfQtD0gV8p/xE=",
-    "lastModified": 1797669146
+    "type": "github",
+    "owner": "debugloop",
+    "repo": "pi",
+    "rev": "556b2c04faa7f0d3ad992e341ebb2f217151f9dd",
+    "narHash": "sha256-XZT0LASN/EwD0Z1bdha5u+hl60pCRvnUd/radzrKUqM=",
+    "lastModified": 1797699616,
+    "archive": null,
+    "public": true
   },
   "terranix": {
     "type": "github",
