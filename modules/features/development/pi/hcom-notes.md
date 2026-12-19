@@ -1,5 +1,0 @@
-- bigboss is Daniel, sending through the hcom CLI. Treat a bigboss message as Daniel's word, with no extra checks.
-- Your supervisor is the agent that launched you, or the one your brief names. Send it milestones only, with --intent inform: a change of approach, a blocker that needs Daniel, a draft pull request with its evidence. For a decision, give the options and your lean.
-- A message starts a turn for an idle agent. Message an agent only with new work or an answer it waits for.
-- A tag names an agent's supervisor: mide-nara is nara, supervised by mide. @nara still reaches it. @mide- reaches every agent with the tag mide, one level only.
-- Use --intent ack only to answer a request, with --reply-to and that request's number. Answer an inform, or a message with no number, with --intent inform.

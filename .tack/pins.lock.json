@@ -2,7 +2,6 @@
   "$declared": {
     "agenix": "github:ryantm/agenix",
     "agenix-rekey": "github:oddlama/agenix-rekey",
-    "compound-engineering": "github:EveryInc/compound-engineering-plugin/41216b7ec84816397f7d3d621bad2373f2fca974",
     "disko": "github:nix-community/disko",
     "flake-parts": "github:hercules-ci/flake-parts",
     "git-hooks-nix": "github:cachix/git-hooks.nix",
@@ -13,6 +12,7 @@
     "nix-index-database": "github:Mic92/nix-index-database",
     "nixpkgs": "github:nixos/nixpkgs/nixos-unstable",
     "noctalia": "github:noctalia-dev/noctalia",
+    "pi": "git+file:///home/danieln/code/pi",
     "terranix": "github:terranix/terranix",
     "treefmt-nix": "github:numtide/treefmt-nix"
   },
@@ -32,15 +32,6 @@
     "rev": "87e5d5f2ca5de294eb5386c2773b94d58ec9773b",
     "narHash": "sha256-UdHmeDLs0FyyJzkUZs9VEANFOt+3FZNT39Vyyoj4h/g=",
     "lastModified": 1791547681,
-    "public": true
-  },
-  "compound-engineering": {
-    "type": "github",
-    "owner": "EveryInc",
-    "repo": "compound-engineering-plugin",
-    "rev": "41216b7ec84816397f7d3d621bad2373f2fca974",
-    "narHash": "sha256-E9RLXmVI6bxLJpLdwyLfPvKqAJbZJcHk0EoiiuesZdk=",
-    "lastModified": 1794560084,
     "public": true
   },
   "disko": {
@@ -141,6 +132,14 @@
     "public": true,
     "tag": "v5.8.0",
     "version": "5.8.0"
+  },
+  "pi": {
+    "type": "git",
+    "url": "file:///home/danieln/code/pi",
+    "ref": "HEAD",
+    "rev": "cbc4dd8734828c898a4eb3daf4a6df40071c93a8",
+    "narHash": "sha256-MqJ+IrEPiOaYWSvdKw+Ob6OLIt/tXugSXbFcB/Aj8Ys=",
+    "lastModified": 1797668021
   },
   "terranix": {
     "type": "github",

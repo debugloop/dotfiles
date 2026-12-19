@@ -15,8 +15,8 @@ treefmt-nix = "treefmt-nix"
 [inputs.agenix]
 url = "gh:ryantm/agenix"
 
-[inputs.compound-engineering]
-url = "gh:EveryInc/compound-engineering-plugin/41216b7ec84816397f7d3d621bad2373f2fca974"
+[inputs.pi]
+url = "git+file:///home/danieln/code/pi"
 type = "fetch"
 
 [inputs.disko]
