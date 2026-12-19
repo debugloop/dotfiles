@@ -30,7 +30,7 @@ _: {
       ];
     };
 
-    services.caddy.virtualHosts."dl.danieln.de".extraConfig = ''
+    services.caddy.virtualHosts."dl.bugpara.de".extraConfig = ''
       basicauth * {
         ${config.webservices.basicauth}
       }
