@@ -8,8 +8,13 @@
     ];
   };
 
-  flake.modules.homeManager.ai = {pkgs, ...}: {
+  flake.modules.homeManager.ai = {
+    config,
+    pkgs,
+    ...
+  }: {
     imports = [inputs.self.modules.homeManager.pi];
+    dotfiles.pi.checkout = "${config.home.homeDirectory}/code/pi";
     programs.pi-coding-agent = {
       enable = true;
 

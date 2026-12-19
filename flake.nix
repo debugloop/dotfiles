@@ -1,8 +1,8 @@
 {
   description = "debugloop/dotfiles";
 
-  outputs = args @ {self, ...}: let
-    pins = removeAttrs ((import ./.tack) {overrides = args.tackOverrides or {};}) ["_meta" "_patched" "__functor"];
+  outputs = {self}: let
+    pins = removeAttrs (import ./.tack) ["_meta" "_patched" "__functor"];
     inputs = pins // {inherit self;};
   in
     inputs.flake-parts.lib.mkFlake {inherit inputs;} {

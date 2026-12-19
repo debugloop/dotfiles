@@ -137,9 +137,9 @@
     "type": "git",
     "url": "file:///home/danieln/code/pi",
     "ref": "HEAD",
-    "rev": "cbc4dd8734828c898a4eb3daf4a6df40071c93a8",
-    "narHash": "sha256-MqJ+IrEPiOaYWSvdKw+Ob6OLIt/tXugSXbFcB/Aj8Ys=",
-    "lastModified": 1797668021
+    "rev": "49aac01fe37bfcb2d3a45990e828c6736c25893a",
+    "narHash": "sha256-LK/y8RrYNG1mWgu8qbf/N1sqyT3dj0yfQtD0gV8p/xE=",
+    "lastModified": 1797669146
   },
   "terranix": {
     "type": "github",
