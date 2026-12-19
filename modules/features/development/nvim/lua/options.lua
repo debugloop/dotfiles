@@ -125,14 +125,3 @@ vim.diagnostic.config({
   end,
   severity_sort = true,
 })
-
-require("vim._core.ui2").enable({
-  msg = {
-    target = "msg",
-    targets = {
-      echomsg = "cmd",
-    },
-    msg = { height = 0.3, timeout = 4000 },
-    pager = { height = 0.8 },
-  },
-})
