@@ -1,0 +1,59 @@
+name: Show NixCI in PR checks
+
+on:
+  status:
+  workflow_dispatch:
+    inputs:
+      head:
+        description: PR head commit SHA to refresh
+        required: true
+        type: string
+
+# The NixCI app's commit status remains the required merge gate.
+permissions:
+  checks: write
+  statuses: read
+
+jobs:
+  mirror:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.context == 'NixCI' &&
+       github.event.sender.login == 'nix-ci-app[bot]' &&
+       contains(github.event.target_url, '/refs%2Fpull%2F'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    concurrency: nixci-check-${{ github.event.sha || inputs.head }}
+    steps:
+      # No PR checkout. Read the latest status in case events arrived out of order.
+      - name: Mirror the NixCI suite on the PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.sha || inputs.head }}
+        run: |
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          commit="$repo/commits/$HEAD_SHA"
+          name="NixCI suite"
+          status=$(gh api "$commit/statuses?per_page=100" | jq -e '
+            first(.[] | select(.context == "NixCI" and .creator.login == "nix-ci-app[bot]"
+              and (.target_url | startswith("https://nix-ci.com/") and contains("/refs%2Fpull%2F"))))')
+          url=$(jq -r .target_url <<< "$status")
+          state=$(jq -r .state <<< "$status")
+          case "$state" in
+            pending) result=(-f status=in_progress) ;;
+            success) result=(-f status=completed -f conclusion=success) ;;
+            failure|error) result=(-f status=completed -f conclusion=failure) ;;
+            *) exit 1 ;;
+          esac
+
+          id=$(gh api "$commit/check-runs?check_name=NixCI%20suite" --jq '
+            [.check_runs[] | select(.app.slug == "github-actions")][0].id // empty')
+          if [[ -n "$id" ]]; then
+            action=(--method PATCH "$repo/check-runs/$id")
+          else
+            action=(--method POST "$repo/check-runs" -f "head_sha=$HEAD_SHA")
+          fi
+          gh api "${action[@]}" "${result[@]}" -f "name=$name" -f "details_url=$url" \
+            -f "output[title]=NixCI: $state" -f "output[summary]=[View all jobs and logs on NixCI]($url)" \
+            --jq .html_url
