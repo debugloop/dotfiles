@@ -4,9 +4,7 @@ _: {
     inputs,
     pkgs,
     ...
-  }: let
-    homeDir = config.users.users.${config.mainUser}.home;
-  in {
+  }: {
     age.secrets.mullvad-conf.rekeyFile = inputs.self + "/secrets/mullvad.conf.age";
     networking.wg-quick.interfaces.mullvad.configFile = config.age.secrets.mullvad-conf.path;
 
@@ -15,16 +13,14 @@ _: {
     ];
 
     systemd.services.rqbit = {
-      requires = ["wg-quick-mullvad.service"];
+      description = "Run rqbit download manager";
+      bindsTo = ["wg-quick-mullvad.service"];
+      after = ["wg-quick-mullvad.service"];
       wantedBy = ["multi-user.target"];
-      path = with pkgs; [
-        rqbit
-      ];
       serviceConfig = {
-        Description = "Run rqbit download manager.";
         Type = "simple";
         User = config.mainUser;
-        ExecStart = "${pkgs.rqbit}/bin/rqbit --bind-device=mullvad --disable-upnp-port-forward --disable-lsd server start ${homeDir}/downloads";
+        ExecStart = "${pkgs.rqbit}/bin/rqbit --bind-device=mullvad --disable-upnp-port-forward --disable-lsd server start /srv/media";
       };
     };
 

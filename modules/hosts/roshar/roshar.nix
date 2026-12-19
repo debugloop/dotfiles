@@ -68,8 +68,7 @@
           matrix
           miniflux
           prometheus
-          # rqbit
-          # TODO: needs to be used by jellyfin and rqbit
+          rqbit
           storagebox_mount
         ])
         ++ [
@@ -111,6 +110,16 @@
         };
       };
       storagebox_mount.enable = true;
+      systemd.services = let
+        media = {
+          bindsTo = ["storagebox-media.service"];
+          after = ["storagebox-media.service"];
+          wantedBy = ["storagebox-media.service"];
+        };
+      in {
+        rqbit = media;
+        jellyfin = media;
+      };
 
       system.stateVersion = "24.11";
     };
