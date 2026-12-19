@@ -1,7 +1,6 @@
 _: {
   flake.modules.nixos.sudo_u2f = {
     config,
-    inputs,
     pkgs,
     ...
   }: {
@@ -25,6 +24,6 @@ _: {
     };
 
     environment.systemPackages = [pkgs.pam_u2f];
-    environment.etc."security/sudo-u2f".source = inputs.self + "/keys/pam-u2f";
+    environment.etc."security/sudo-u2f".source = ../../../../keys/pam-u2f;
   };
 }

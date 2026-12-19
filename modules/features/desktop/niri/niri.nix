@@ -1,4 +1,16 @@
 _: {
+  perSystem = {
+    pkgs,
+    lib,
+    ...
+  }: {
+    # TrackPoint scroll stop landed upstream after 26.04 (niri-wm/niri#4593).
+    packages.niri = pkgs.niri.overrideAttrs (old:
+      lib.optionalAttrs (old.version == "26.04") {
+        patches = (old.patches or []) ++ [./_continuous-scroll-stop.patch];
+      });
+  };
+
   flake.modules.nixos.niri = {
     config,
     pkgs,
@@ -11,16 +23,7 @@ _: {
 
     nixpkgs.overlays = [
       (_final: prev: {
-        niri = prev.niri.overrideAttrs (old: {
-          patches = (old.patches or []) ++ [./_continuous-scroll-stop.patch];
-          postPatch =
-            (old.postPatch or "")
-            + ''
-              sed -i '/        \/\/ We do not handle cancelling,/,/        self.animate_view_offset_to_column(None, new_col_idx, None);/c\
-                      self.view_offset = ViewOffset::Static(self.view_offset.current());' \
-                src/layout/scrolling.rs
-            '';
-        });
+        niri = inputs.self.packages.${prev.stdenv.hostPlatform.system}.niri;
       })
     ];
 

@@ -43,6 +43,7 @@ url = "gh:Mic92/nix-index-database"
 [inputs.noctalia]
 url = "gh:noctalia-dev/noctalia"
 tag = "v{version}"
+frozen = "102ad37c506cfa11607b041bb1f32e9c1cac1b36"
 
 [inputs.terranix]
 url = "gh:terranix/terranix"

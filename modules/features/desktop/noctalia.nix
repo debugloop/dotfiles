@@ -1,7 +1,24 @@
-_: let
+{inputs, ...}: let
   workspacePluginFor = import ./noctalia/_workspaces.nix;
 in {
-  perSystem.treefmt.settings.global.excludes = ["modules/features/desktop/noctalia/_gui-settings.toml"];
+  perSystem = {
+    lib,
+    pkgs,
+    ...
+  }: {
+    treefmt.settings.global.excludes = ["modules/features/desktop/noctalia/_gui-settings.toml"];
+    checks.noctalia-version =
+      pkgs.runCommand "noctalia-version" {
+        moduleVersion = lib.fileContents (inputs.noctalia + "/VERSION");
+        packageVersion = pkgs.noctalia.version;
+      } ''
+        if [ "$moduleVersion" != "$packageVersion" ]; then
+          echo "Noctalia Home Manager module $moduleVersion differs from nixpkgs $packageVersion. Review the frozen noctalia pin." >&2
+          exit 1
+        fi
+        touch "$out"
+      '';
+  };
 
   flake.modules.nixos.noctalia = {config, ...}: {
     environment.persistence."/nix/persist".users.${config.mainUser}.directories = [
@@ -13,7 +30,6 @@ in {
 
   flake.modules.homeManager.noctalia = {
     config,
-    inputs,
     lib,
     pkgs,
     ...
@@ -39,6 +55,7 @@ in {
 
     programs.noctalia = {
       enable = true;
+      package = pkgs.noctalia;
       systemd.enable = true;
       settings = {
         plugins.enabled = ["debugloop/workspaces"];
