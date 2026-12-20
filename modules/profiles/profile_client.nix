@@ -53,11 +53,10 @@ _: {
       cloud_tools
       noctalia
       agent_picker
+      hcom_desktop
       open_window
       wl_kbptr
     ];
-
-    dotfiles.hcom.desktop.enable = true;
 
     home.packages = with pkgs; [
       jupyter

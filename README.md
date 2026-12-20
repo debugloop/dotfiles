@@ -2,3 +2,25 @@ This is my modest collection of dotfiles and nix configs, feel free to copy from
 time.
 
 Supersedes my old dotfiles repo which was managed using chezmoi.
+
+## Update Pi
+
+After publishing Pi, run these commands from this checkout:
+
+```sh
+tack update pi && nh os switch .
+```
+
+This updates `.tack/pins.lock.json` and builds from that pin. Review and commit
+the lock change to use the same Pi revision in CI and on other hosts.
+
+When `dotfiles.pi.checkout` is set, Pi loads extensions, skills, and prompts
+from that checkout. Reload Pi after edits. To test changes to Nix packaging or
+launchers before publishing, run:
+
+```sh
+nh os switch --override-input pi "git+file://$HOME/code/pi" .
+```
+
+Git includes tracked files in the override. Stage new files first. The override
+applies to this build only. It does not update the Tack pin.

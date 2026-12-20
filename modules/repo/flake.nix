@@ -18,6 +18,11 @@
 
   perSystem = {pkgs, ...}: {
     checks = {
+      hcom-placement = pkgs.runCommand "hcom-placement-tests" {nativeBuildInputs = [pkgs.jq];} ''
+        cd ${../features/desktop/hcom_desktop}
+        bash test-placement.sh
+        touch "$out"
+      '';
       open-window =
         pkgs.runCommand "open-window-tests" {
           nativeBuildInputs = with pkgs; [python3 jq util-linux];

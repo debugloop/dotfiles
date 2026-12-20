@@ -1,4 +1,4 @@
-{inputs, ...}: let
+_: let
   packageFor = pkgs: let
     icons = pkgs.writeText "agent-picker-icons.json" (builtins.toJSON (
       builtins.mapAttrs (_: icon: icon.text) (import ./_workspace_icons.nix)
@@ -9,7 +9,7 @@
       runtimeInputs = [pkgs.python3 pkgs.noctalia];
       text = ''
         export AGENT_PICKER_ICONS=${icons}
-        exec python3 ${inputs.pi}/agent_picker/agent_picker.py "$@"
+        exec python3 ${./agent_picker/agent_picker.py} "$@"
       '';
     };
 in {

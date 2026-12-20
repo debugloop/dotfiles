@@ -15,6 +15,7 @@
   }: {
     imports = [inputs.self.modules.homeManager.pi];
     dotfiles.pi.checkout = "${config.home.homeDirectory}/code/pi";
+    home.sessionVariables.PI_NIXPKGS = "github:NixOS/nixpkgs/${inputs.nixpkgs.rev}";
     programs.pi-coding-agent = {
       enable = true;
 

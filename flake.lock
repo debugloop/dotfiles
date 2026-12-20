@@ -1,6 +1,22 @@
 {
   "nodes": {
-    "root": {}
+    "pi": {
+      "flake": false,
+      "locked": {
+        "path": "./lib/pi-override",
+        "type": "path"
+      },
+      "original": {
+        "path": "./lib/pi-override",
+        "type": "path"
+      },
+      "parent": []
+    },
+    "root": {
+      "inputs": {
+        "pi": "pi"
+      }
+    }
   },
   "root": "root",
   "version": 7
