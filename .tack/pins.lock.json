@@ -65,9 +65,9 @@
     "type": "github",
     "owner": "nix-community",
     "repo": "home-manager",
-    "rev": "6249d08823f93dc35cb6fdfaeab58acce9de216a",
-    "narHash": "sha256-c9rrvbLgGgexQwot/5DPVymKy+qTZk0YuGo+g38OV9I=",
-    "lastModified": 1797631142,
+    "rev": "3c830b3ed879d0919da958ec9f3e30ab54e736bc",
+    "narHash": "sha256-vsrt3LMW0FZYh1oYJD2IWq3IHsS3ec9Js1DhaBrWd3U=",
+    "lastModified": 1797701612,
     "public": true
   },
   "impermanence": {
@@ -147,9 +147,9 @@
     "type": "github",
     "owner": "terranix",
     "repo": "terranix",
-    "rev": "a340efdd98c6a906d8b172e5abb6fc2398eb64bf",
-    "narHash": "sha256-8ge8vuiBfhrVeDqZc/9/xkd0wsiEsyDG8x1VC6vDYIk=",
-    "lastModified": 1797594236,
+    "rev": "c2430134d3d754ac0da3ff745c25d2cb3d037ccb",
+    "narHash": "sha256-Rw5RJBWdYlVCcIcjBF0+Y0pQ6V1ojRReGmNiKjqC87o=",
+    "lastModified": 1797701801,
     "public": true
   },
   "treefmt-nix": {
