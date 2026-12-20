@@ -14,6 +14,16 @@ tack update pi && nh os switch .
 This updates `.tack/pins.lock.json` and builds from that pin. Review and commit
 the lock change to use the same Pi revision in CI and on other hosts.
 
+The Git pre-push hook checks the published Pi pin when pushing to `main`.
+If Tack updates the pin, the hook leaves the change uncommitted and asks you
+to commit it before retrying the push. It also warns about uncommitted edits
+in the local Pi checkout. Install the hook in a new checkout
+from the repository root:
+
+```sh
+ln -s ../../.githooks/pre-push .git/hooks/pre-push
+```
+
 When `dotfiles.pi.checkout` is set, Pi loads extensions, skills, and prompts
 from that checkout. Reload Pi after edits. To test changes to Nix packaging or
 launchers before publishing, run:

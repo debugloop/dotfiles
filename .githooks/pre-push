@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+main_oid=
+has_refs=false
+while read -r local_ref oid remote_ref _; do
+  has_refs=true
+  if [[ $remote_ref == refs/heads/main && $local_ref != '(delete)' ]]; then
+    main_oid=$oid
+  fi
+done
+
+# An up-to-date push can still need to bump a newly published Pi revision.
+if ! "$has_refs" && [[ ${1:-} == origin && $(git branch --show-current) == main ]]; then
+  main_oid=$(git rev-parse HEAD)
+fi
+[[ -n $main_oid ]] || exit 0
+
+if [[ -e "$HOME/code/pi/.git" ]] && [[ -n $(git -C "$HOME/code/pi" status --porcelain) ]]; then
+  echo "Warning: your Pi checkout has uncommitted changes. The pin uses the published revision." >&2
+fi
+
+if [[ $(git rev-parse HEAD) != "$main_oid" ]]; then
+  echo "Check out the commit being pushed before refreshing the Pi pin." >&2
+  exit 1
+fi
+
+if [[ -n $(git status --porcelain -- .tack/pins.toml .tack/pins.lock.json .tack/default.nix) ]]; then
+  echo "Review and commit existing Tack changes before pushing main." >&2
+  exit 1
+fi
+
+if command -v tack >/dev/null; then
+  tack update pi </dev/null
+else
+  nix shell -f .tack nixpkgs.legacyPackages.x86_64-linux.tack -c tack update pi </dev/null
+fi
+
+if ! git diff --quiet HEAD -- .tack/pins.lock.json; then
+  echo "Pi pin updated. Review and commit .tack/pins.lock.json, then push again." >&2
+  exit 1
+fi
