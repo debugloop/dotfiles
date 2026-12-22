@@ -15,8 +15,8 @@ _: {
     };
     focusUrl = pkgs.writeShellApplication {
       name = "hcom-focus-url";
-      runtimeInputs = [hcom.command config.programs.kitty.package pkgs.libnotify pkgs.util-linux pkgs.python3];
-      text = lib.replaceStrings ["@scripts@" "@lifecycle@"] ["${./hcom_desktop}" "${hcom.lifecycle}"] (builtins.readFile ./hcom_desktop/focus-url.sh);
+      runtimeInputs = [hcom.command config.programs.kitty.package pkgs.libnotify pkgs.python3];
+      text = lib.replaceStrings ["@scripts@"] ["${./hcom_desktop}"] (builtins.readFile ./hcom_desktop/focus-url.sh);
     };
     desktopEntry = pkgs.makeDesktopItem {
       name = "hcom-focus";
