@@ -2,40 +2,7 @@
   wayland.windowManager.niri.settings.binds = {
     "Mod+B" = {
       _props.repeat = false;
-      spawn = [
-        "${pkgs.writeShellApplication {
-          name = "niri-firefox-new-window";
-          runtimeInputs = [pkgs.niri pkgs.jq pkgs.firefox pkgs.wtype pkgs.coreutils];
-          text = ''
-            before=$(niri msg --json windows |
-              jq '[.[] | select(.app_id == "firefox") | .id]')
-
-            firefox --new-window "$@" >/dev/null 2>&1 &
-
-            id=""
-            for _ in {1..50}; do
-              id=$(niri msg --json windows |
-                jq -r --argjson before "$before" '
-                  first(.[] |
-                    select(.app_id == "firefox") |
-                    select(.id as $id | $before | index($id) | not) |
-                    .id) // empty
-                ')
-              [[ -n "$id" ]] && break
-              sleep 0.1
-            done
-
-            if [[ -z "$id" ]]; then
-              echo "Firefox window not found" >&2
-              exit 1
-            fi
-
-            niri msg action focus-window --id "$id"
-            sleep 0.3
-            wtype -M ctrl -M alt -k z -m alt -m ctrl
-          '';
-        }}/bin/niri-firefox-new-window"
-      ];
+      spawn = ["${pkgs.firefox}/bin/firefox" "--new-window"];
     };
 
     # lock and suspend

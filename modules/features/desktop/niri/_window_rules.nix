@@ -39,6 +39,17 @@
     {
       window-rule._children = [
         {
+          match._props = {
+            app-id = "(?i)^slack$";
+            title = "^Slack - Huddle Preview$";
+          };
+        }
+        {open-floating = true;}
+      ];
+    }
+    {
+      window-rule._children = [
+        {
           match._props.is-window-cast-target = true;
         }
         {
