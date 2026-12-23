@@ -10,7 +10,13 @@
     self,
     pi,
   }: let
-    pins = removeAttrs (import ./.tack) ["_meta" "_patched" "__functor"];
+    tack = import ./.tack;
+    # Tack only reads patched trees from the store. Build missing ones first, so that
+    # CI and other machines can evaluate this flake without `tack materialize`.
+    patched = removeAttrs (tack {system = "x86_64-linux";})._patched ["_nested"];
+    pins =
+      builtins.deepSeq (map builtins.readDir (builtins.attrValues patched))
+      (removeAttrs tack ["_meta" "_patched" "__functor"]);
     inputs =
       pins
       // {
