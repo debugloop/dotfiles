@@ -203,11 +203,8 @@ return {
       ui = {
         connector_width = 14,
         connector_max_width = 14,
-        -- Show the overview only when a file is taller than the viewport.
         overview = {
-          enabled = function(left_lines, right_lines, viewport_rows)
-            return math.max(left_lines, right_lines) > viewport_rows
-          end,
+          enabled = false,
         },
         kitty = {
           divider_width = 1.45 * 1.5,
@@ -218,6 +215,17 @@ return {
           unstaged = " ",
           staged = " ",
         },
+      },
+      review = {
+        keys = {
+          comment = "<leader>a",
+          suggestion = "<leader>Ac",
+          inbox = "<leader>Al",
+          submit = "<leader>As",
+        },
+        on_submit = function(review, done)
+          require("diff_review").submit_native(review, done)
+        end,
       },
       git = {
         staging = false,
@@ -239,6 +247,50 @@ return {
         local line = vim.fn.line(".")
         local anchor = vim.fn.mode():match("^[vV\022]") and vim.fn.line("v") or line
         diffbandit.copy_reference(math.min(line, anchor), math.max(line, anchor))
+      end
+
+      -- Keep the normal hunk navigation, but after a file transition land on
+      -- the destination hunk instead of the top of the file.
+      local function bind_hunk_navigation(host, buf, in_panel)
+        if not (host.file_queue and host.view and buf and vim.api.nvim_buf_is_valid(buf)) then
+          return
+        end
+        local changed = false
+        for key, direction in pairs({ ["]c"] = "next", ["[c"] = "prev" }) do
+          local desc = "DiffBandit: " .. (direction == "next" and "Next" or "Previous") .. " hunk across files"
+          local current = vim.api.nvim_buf_call(buf, function()
+            return vim.fn.maparg(key, "n", false, true)
+          end)
+          if current.desc ~= desc then
+            local function move()
+              local index = host.file_queue_index
+              if in_panel then
+                require("diffbandit.panel").navigate_change(host, direction)
+              elseif direction == "next" then
+                host:goto_next_chunk()
+              else
+                host:goto_prev_chunk()
+              end
+              if not host.disposed and host.file_queue_index ~= index and #host.view.chunks > 0 then
+                host:goto_chunk(direction == "next" and 1 or #host.view.chunks)
+                if in_panel then
+                  require("diffbandit.panel").focus_nav(host)
+                end
+              end
+            end
+            local map_opts = { desc = desc, nowait = true, silent = true }
+            if in_panel then
+              vim.keymap.set("n", key, move, vim.tbl_extend("force", map_opts, { buffer = buf }))
+            else
+              host:set_buffer_keymap("n", buf, key, move, map_opts)
+            end
+            changed = true
+          end
+        end
+        local clue = package.loaded["mini.clue"]
+        if changed and clue then
+          clue.ensure_buf_triggers(buf)
+        end
       end
 
       -- Switch between inline diagnostic lines and a popup.
@@ -313,6 +365,9 @@ return {
             local win, buf = session_host[side .. "_win"], session_host[side .. "_buf"]
             if win and buf and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf then
               use_diagnostic_float(buf, true)
+              if side == "left" or side == "right" then
+                bind_hunk_navigation(session_host, buf, false)
+              end
               if
                 diffbandit.copy_reference
                 and session_host.source_reference
@@ -349,6 +404,10 @@ return {
           local host = hosts[tab]
           if host and host.panel and host.panel.nav_buf then
             local buf = host.panel.nav_buf
+            bind_hunk_navigation(host, buf, true)
+            if host.panel.mode == "review" then
+              bind_hunk_navigation(host, host.panel.commit_buf, true)
+            end
             vim.keymap.set("n", "<Down>", "j", { buffer = buf, remap = true, desc = "Next file" })
             vim.keymap.set("n", "<Up>", "k", { buffer = buf, remap = true, desc = "Previous file" })
             vim.keymap.set("n", "<PageDown>", "]c", { buffer = buf, remap = true, desc = "Next hunk" })
@@ -358,6 +417,53 @@ return {
       end
 
       local group = vim.api.nvim_create_augroup("diffbandit_windows", { clear = true })
+      -- The review workbench exposes its editable buffers after creating them.
+      -- Keep our personal prose editing and confirmation preferences here.
+      vim.api.nvim_create_autocmd("User", {
+        group = group,
+        pattern = "DiffBanditReviewInput",
+        callback = function(event)
+          local data = event.data
+          local buf, win = data.buf, data.win
+          vim.b[buf].completion = false
+          vim.bo[buf].textwidth = 0
+          vim.bo[buf].wrapmargin = 0
+          vim.bo[buf].formatoptions = vim.bo[buf].formatoptions:gsub("[tc]", "")
+          if vim.fn.exists("+autocomplete") == 1 then
+            vim.bo[buf].autocomplete = false
+          end
+          local save = vim.api.nvim_buf_call(buf, function()
+            return vim.fn.maparg("<C-s>", "i", false, true).callback
+          end)
+          if save then
+            local function confirm()
+              save()
+              if not vim.api.nvim_win_is_valid(win) then
+                vim.cmd.stopinsert()
+              end
+            end
+            local map_opts = { buffer = buf, nowait = true, silent = true }
+            vim.keymap.set({ "n", "i" }, "<C-s>", confirm, map_opts)
+            if data.local_review then
+              vim.keymap.set({ "n", "i" }, "<CR>", confirm, map_opts)
+              for _, key in ipairs({ "<S-CR>", "<C-j>" }) do
+                vim.keymap.set("i", key, "<CR>", map_opts)
+              end
+              local action = data.kind == "summary" and "submit" or "save"
+              vim.api.nvim_win_set_config(win, {
+                footer = " Enter: " .. action .. " · Shift-Enter: newline · q / Esc (normal): cancel ",
+                footer_pos = "center",
+              })
+            end
+          end
+          if data.kind == "suggestion" then
+            vim.cmd.startinsert()
+          else
+            vim.api.nvim_win_set_cursor(win, { vim.api.nvim_buf_line_count(buf), 0 })
+            vim.cmd("startinsert!")
+          end
+        end,
+      })
       -- Show diagnostics after a pause without replacing an open LSP hover.
       vim.api.nvim_create_autocmd("CursorHold", {
         group = group,
@@ -388,6 +494,11 @@ return {
       -- Update review settings after buffer, tab, and window events settle.
       vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "TabEnter", "TabClosed", "WinClosed" }, {
         group = group,
+        callback = vim.schedule_wrap(update),
+      })
+      vim.api.nvim_create_autocmd("User", {
+        group = group,
+        pattern = { "DiffBanditSessionOpen", "DiffBanditFileChanged", "DiffBanditQueueChanged" },
         callback = vim.schedule_wrap(update),
       })
 
@@ -1409,6 +1520,35 @@ return {
           miniclue.gen_clues.z(),
         },
       })
+
+      -- Local review panes and the file panel are unlisted scratch buffers.
+      -- MiniClue does not create its triggers there automatically.
+      local function ensure_review_triggers(session)
+        if not (session and session.pr_review and session.pr_review.local_review) or session.disposed then
+          return
+        end
+        local panel = session.panel or {}
+        for _, buf in pairs({ session.left_buf, session.right_buf, panel.nav_buf, panel.commit_buf }) do
+          if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_is_loaded(buf) then
+            miniclue.ensure_buf_triggers(buf)
+          end
+        end
+      end
+      local group = vim.api.nvim_create_augroup("diffbandit_review_clues", { clear = true })
+      vim.api.nvim_create_autocmd("User", {
+        group = group,
+        pattern = { "DiffBanditSessionOpen", "DiffBanditFileChanged" },
+        -- DiffBandit attaches review mappings after opening the session.
+        callback = vim.schedule_wrap(function(event)
+          local state = package.loaded["diffbandit.state"]
+          local session = state and event.data and state.sessions[event.data.tabpage]
+          ensure_review_triggers(session)
+        end),
+      })
+      local state = package.loaded["diffbandit.state"]
+      for _, session in pairs(state and state.sessions or {}) do
+        ensure_review_triggers(session)
+      end
     end,
   },
 
