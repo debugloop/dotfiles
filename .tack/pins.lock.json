@@ -173,9 +173,9 @@
     "type": "github",
     "owner": "debugloop",
     "repo": "pi",
-    "rev": "f8965595afcca5d80b337266b570ea3ab7a52c46",
-    "narHash": "sha256-TUY8ZJLLl3cjRHmK51ytcbKDEWmnscHY4vEz3Y8fsSk=",
-    "lastModified": 1797765764,
+    "rev": "b6d5448c9bdcf194fbd105ffcca718152f2e62cd",
+    "narHash": "sha256-ivxmNgnTHgWHIA9crA/wcJrtQFgZrC+07VRf0/R3vVY=",
+    "lastModified": 1798032151,
     "archive": null,
     "public": true
   },
