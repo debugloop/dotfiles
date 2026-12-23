@@ -1,0 +1,142 @@
+diff --git a/pkgs/applications/editors/vscode/extensions/anthropic.claude-code/default.nix b/pkgs/applications/editors/vscode/extensions/anthropic.claude-code/default.nix
+--- a/pkgs/applications/editors/vscode/extensions/anthropic.claude-code/default.nix
++++ b/pkgs/applications/editors/vscode/extensions/anthropic.claude-code/default.nix
+@@ -21,15 +21,15 @@
+       sources = {
+         "x86_64-linux" = {
+           arch = "linux-x64";
+-          hash = "sha256-bLMAflxCbOZ2ekxxMfFb1PIGfAdO7noQTu9RGx7FnU4=";
++          hash = "sha256-royc4+IMTHh2Elqo89dQpfTM7KpUHiIHFMVSKj+qDWQ=";
+         };
+         "aarch64-linux" = {
+           arch = "linux-arm64";
+-          hash = "sha256-XVL+8ekp3/Ip1OUoAOtVLflcLA1I+qK/t/A4UhCx9p0=";
++          hash = "sha256-jAyl9te1T0G9bGfxWvHTZOvMlEhDGY+gQeBdLtEylBo=";
+         };
+         "aarch64-darwin" = {
+           arch = "darwin-arm64";
+-          hash = "sha256-ZCVTAI2YMvjJd/u8vI5mX6D7D7Q0m+aRyJusUPu805Y=";
++          hash = "sha256-keoJAu/tTlyNZDI1NdkKAwouY+F3W3PW2LN3wMgFh74=";
+         };
+       };
+     in
+@@ -36,7 +36,7 @@
+     {
+       name = "claude-code";
+       publisher = "anthropic";
+-      version = "2.1.347";
++      version = "2.1.354";
+     }
+     // sources.${stdenvNoCC.hostPlatform.system}
+       or (throw "Unsupported system ${stdenvNoCC.hostPlatform.system}");
+diff --git a/pkgs/by-name/cl/claude-code/manifest.zst.json b/pkgs/by-name/cl/claude-code/manifest.zst.json
+--- a/pkgs/by-name/cl/claude-code/manifest.zst.json
++++ b/pkgs/by-name/cl/claude-code/manifest.zst.json
+@@ -1,67 +1,61 @@
+ {
+-  "version": "2.1.347",
++  "version": "2.1.354",
+   "manifestSignatureEnforcement": "flag",
+-  "commit": "e75e57a3b8cb34ede2e5d10fdf37139a7a05b283",
+-  "buildDate": "2026-12-14T08:09:13Z",
++  "rollbackIndex": 1,
++  "commit": "953b9dcc1f3e9f855ae1ace54305cac95e733823",
++  "buildDate": "2026-12-21T04:16:01Z",
+   "platforms": {
+     "darwin-arm64": {
+       "binary": "claude.zst",
+-      "checksum": "c4ec190a8a0307c0c5424f43b307c87c73b557823bfc115c98791170ca160fa1",
+-      "size": 115292218,
++      "checksum": "a1b0784bb7e33f44664f9d5017838ccd266b2d63264b9087eb4b24e790a58ec0",
++      "size": 120487646,
+       "bundle": {
+-        "checksum": "868551ef31b577c9bef60e540e8a5ee0f9ef13dd54b6ed5fe020964ec35fd927",
+-        "size": 115295390
++        "checksum": "b8afcb8ba8716f0b7a743747088b3715735c8fbff08da877e0b441d30d606db7",
++        "size": 120487424
+       }
+     },
+     "darwin-x64": {
+       "binary": "claude.zst",
+-      "checksum": "1d1d78bc9aeb73894ff3b5bdad62881d50e134db4ccc09a72b446fecad036ee7",
+-      "size": 119686965,
++      "checksum": "286138e9a6566233e8cae934e310bc314535e6dcc281d18397daf6a55b609ee9",
++      "size": 125044509,
+       "bundle": {
+-        "checksum": "ba14fac200d8facfe32ed8f7f3eb6192f4a35b204ccd4d3be822c48417318497",
+-        "size": 119708839
++        "checksum": "e9252094c5327342be74e1919fc117a1356b27fcfde7285e7babc87876f9048d",
++        "size": 125037605
+       }
+     },
+     "linux-arm64": {
+       "binary": "claude.zst",
+-      "checksum": "a7792592f3c407095f8cc9688b03d409557550914275e3634b29977086727a4a",
+-      "size": 124392335
++      "checksum": "c7b5fbd26effa3ae3de5dfd302e590cba4e4fc334869b5010550899d2440512c",
++      "size": 129609680
+     },
+     "linux-x64": {
+       "binary": "claude.zst",
+-      "checksum": "48a3a2dc5d2e38468a07bbde2590b043c185aa99a8168c808eb84373208d533e",
+-      "size": 125582780
++      "checksum": "0c55b4b22dc71e21a9083c3850a413c9659d820ef7fd56dd3faaacd463317b3b",
++      "size": 130706259
+     },
+     "linux-arm64-musl": {
+       "binary": "claude.zst",
+-      "checksum": "d201032b388ebf1d4771e976e2ac65b6edbb7ac47258a48696afa1f7c79bd016",
+-      "size": 120458909
++      "checksum": "5b08dd6159e06a04c3ad7e0c88deac5ca90550e41412907537dc294d153fe27f",
++      "size": 125620632
+     },
+     "linux-x64-musl": {
+       "binary": "claude.zst",
+-      "checksum": "8dbc3d1cbbdcea1e7d94366b38f3090c1f4d2fe7673161c603485a91ccce973a",
+-      "size": 121530198
++      "checksum": "933553374d10b91c6095fc7fa001e1e0abd4f81d6e6ad31bd6703aca84d9ccbb",
++      "size": 126649561
+     },
+     "win32-x64": {
+       "binary": "claude.exe.zst",
+-      "checksum": "e269f208bade5db17d0f6aa5d4e48db6b1ebba296c8a83904975c56f81911af2",
+-      "size": 127577164
++      "checksum": "3c0bcad9fa80dc5c31343815bd265e524e1b0e1287d127e1da342611ee663047",
++      "size": 133244463
+     },
+     "win32-arm64": {
+       "binary": "claude.exe.zst",
+-      "checksum": "aba59836142d165fc7e3d72cc50ca2651b9faaa0512d6c6408f5bf31d3f49ea9",
+-      "size": 124112504
++      "checksum": "01b2e3996cbf6a8eff42b12b9ff101c4320ff335d49599953bf9ac25d0d659ca",
++      "size": 129355723
+     }
+   },
+   "sdkCompat": {
+     "testedWrapperVersions": [
+-      "0.3.311",
+-      "0.3.312",
+-      "0.3.314",
+-      "0.3.315",
+-      "0.3.316",
+-      "0.3.317",
+-      "0.3.318",
+       "0.3.319",
+       "0.3.321",
+       "0.3.322",
+@@ -84,7 +78,14 @@
+       "0.3.340",
+       "0.3.341",
+       "0.3.345",
+-      "0.3.346"
++      "0.3.346",
++      "0.3.347",
++      "0.3.348",
++      "0.3.349",
++      "0.3.350",
++      "0.3.351",
++      "0.3.352",
++      "0.3.353"
+     ],
+     "harnessSchema": 1
+   }

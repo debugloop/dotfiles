@@ -15,7 +15,10 @@
   }: {
     imports = [inputs.self.modules.homeManager.pi];
     dotfiles.pi.checkout = "${config.home.homeDirectory}/code/pi";
-    home.sessionVariables.PI_NIXPKGS = "github:NixOS/nixpkgs/${inputs.nixpkgs.rev}";
+    home.sessionVariables.PI_NIXPKGS =
+      if inputs.nixpkgs ? rev
+      then "github:NixOS/nixpkgs/${inputs.nixpkgs.rev}"
+      else "path:${inputs.nixpkgs.outPath}";
     programs.fish.shellAbbrs.nhs = "nh os switch --override-input pi ~/code/pi";
     programs.pi-coding-agent = {
       enable = true;

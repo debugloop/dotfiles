@@ -60,6 +60,7 @@ url = "gh:cachix/git-hooks.nix"
 
 [inputs.nixpkgs]
 url = "gh:nixos/nixpkgs/nixos-unstable"
+patches = ["https://github.com/NixOS/nixpkgs/pull/603529", "https://github.com/NixOS/nixpkgs/pull/604080", "https://github.com/NixOS/nixpkgs/pull/605051", "https://github.com/NixOS/nixpkgs/pull/605669"]
 
 [inputs.treefmt-nix]
 url = "gh:numtide/treefmt-nix"
