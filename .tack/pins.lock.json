@@ -29,18 +29,18 @@
     "type": "github",
     "owner": "oddlama",
     "repo": "agenix-rekey",
-    "rev": "87e5d5f2ca5de294eb5386c2773b94d58ec9773b",
-    "narHash": "sha256-UdHmeDLs0FyyJzkUZs9VEANFOt+3FZNT39Vyyoj4h/g=",
-    "lastModified": 1791547681,
+    "rev": "11b98ab2da10216a9a374db1167d8a9b5b1fda31",
+    "narHash": "sha256-03h7l8JoZX8D0MBBgcY0N7Jdq7O4xaJhxkLpSIT3BUs=",
+    "lastModified": 1797939400,
     "public": true
   },
   "disko": {
     "type": "github",
     "owner": "nix-community",
     "repo": "disko",
-    "rev": "3e14a26897708a94c42a5ffdf1a5b5b20a46138f",
-    "narHash": "sha256-g3pRPnE1Tp53eoaaEpDQSryDX2CSKh25rW2f+Hz+l78=",
-    "lastModified": 1797831594,
+    "rev": "2e99380b326b8007a24c3ab27551a9de8c652e1c",
+    "narHash": "sha256-XwF3dhY89Ztg4EbR8qpMmMKSh+DkQxdv7xvbB/QtM/w=",
+    "lastModified": 1797949780,
     "public": true
   },
   "flake-parts": {
@@ -65,9 +65,9 @@
     "type": "github",
     "owner": "nix-community",
     "repo": "home-manager",
-    "rev": "69436795f4d77a0db0af50be012a19f746a44517",
-    "narHash": "sha256-yZuW6rHmTeupJsav/wrLQDd98EelpRHY67BN71h4G/A=",
-    "lastModified": 1797920665,
+    "rev": "2bceff1495c3d01fd16f646361c7916b4c1a577c",
+    "narHash": "sha256-k43TF/UcOVGea9bDjoanhevvhwjc2xe+JACCdN8cMys=",
+    "lastModified": 1797947730,
     "public": true
   },
   "impermanence": {
