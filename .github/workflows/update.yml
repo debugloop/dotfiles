@@ -26,20 +26,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          nix develop --command bash -ec 'tack update && tack verify --base HEAD'
-          git diff --exit-code HEAD -- . ':(exclude).tack/pins.lock.json'
+          nix develop --command bash -ec '.github/drop-landed-patches.sh && tack update && tack verify --base HEAD'
+          git add -A -- .tack ':(exclude).tack/default.nix'
+          git diff --exit-code
 
       - name: Format with the new pins
         id: pins
         run: |
-          if git diff --quiet HEAD -- .tack/pins.lock.json; then
+          if git diff --quiet HEAD -- .tack; then
             echo "Pins are current."
             exit 0
           fi
 
           # Refresh the commit hook too, so it uses the same formatter as CI.
           nix develop --command nix fmt
-          git add -u -- .tack/pins.lock.json '*.nix' '*.md' '*.lua' ':(exclude).tack/default.nix'
+          git add -u -- '*.nix' '*.md' '*.lua' ':(exclude).tack/default.nix'
           git diff --exit-code
           git diff --cached --check
           echo "changed=true" >> "$GITHUB_OUTPUT"
