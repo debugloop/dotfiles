@@ -1,0 +1,13 @@
+diff --git a/pkgs/by-name/io/iosevka/package.nix b/pkgs/by-name/io/iosevka/package.nix
+index 9b5fdca8c7bb4..6bcc9b7ddf99b 100644
+--- a/pkgs/by-name/io/iosevka/package.nix
++++ b/pkgs/by-name/io/iosevka/package.nix
+@@ -119,7 +119,7 @@ buildNpmPackage rec {
+     runHook preBuild
+ 
+     # pipe to cat to disable progress bar
+-    npm run build --no-update-notifier --targets ttf::"$pname" -- --jCmd=$NIX_BUILD_CORES --verbosity=9 | cat
++    npm run build --no-update-notifier -- ttf::"$pname" --jCmd=$NIX_BUILD_CORES --verbosity=9 | cat
+ 
+     runHook postBuild
+   '';
