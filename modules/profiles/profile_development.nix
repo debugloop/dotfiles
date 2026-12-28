@@ -24,7 +24,6 @@ _: {
       go
       language_tooling
       nix_index
-      television
     ];
   };
 }
