@@ -960,31 +960,6 @@ return {
     },
   },
 
-  -- nvim-lint
-  {
-    defer = true,
-    config = function(opts)
-      require("lint").linters_by_ft = opts
-      vim.api.nvim_create_autocmd({ "BufWritePost" }, {
-        callback = function()
-          require("lint").try_lint()
-        end,
-      })
-      vim.api.nvim_create_user_command("Lint", function()
-        vim.cmd.write()
-      end, {
-        desc = "Save the current file and run its linters",
-      })
-    end,
-    opts = {
-      bash = { "shellcheck" },
-      go = { "golangcilint" },
-      markdown = { "proselint" },
-      text = { "proselint" },
-      nix = { "nix" },
-    },
-  },
-
   -- nvim-spider
   {
     defer = true,

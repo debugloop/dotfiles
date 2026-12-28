@@ -6,7 +6,6 @@
   pkgs.vimPlugins.mini-nvim
   pkgs.vimPlugins.nvim-dap
   pkgs.vimPlugins.nvim-dap-view
-  pkgs.vimPlugins.nvim-lint
   pkgs.vimPlugins.nvim-spider
   (pkgs.vimUtils.buildVimPlugin {
     pname = "nvim-tree-pairs";
