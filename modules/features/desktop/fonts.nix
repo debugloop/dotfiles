@@ -5,7 +5,6 @@ _: {
       fira-code
       fira-code-symbols
       fira-go
-      fira-math
       iosevka
       # nerd-fonts.fira-code
       # nerd-fonts.fira-mono
