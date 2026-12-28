@@ -30,7 +30,7 @@ url = "gh:nix-community/impermanence"
 follows.home-manager = "home-manager"
 
 [inputs.niri-autoselect-portal]
-url = "git+https://codeberg.org/debugloop/niri-autoselect-portal.git"
+url = "debugloop:niri-autoselect-portal"
 
 [inputs.niri-firefox-router]
 signers = ["debugloop"]

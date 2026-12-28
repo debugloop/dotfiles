@@ -7,7 +7,7 @@
     "git-hooks-nix": "github:cachix/git-hooks.nix",
     "home-manager": "github:nix-community/home-manager",
     "impermanence": "github:nix-community/impermanence",
-    "niri-autoselect-portal": "git+https://codeberg.org/debugloop/niri-autoselect-portal.git",
+    "niri-autoselect-portal": "github:debugloop/niri-autoselect-portal",
     "niri-firefox-router": "github:debugloop/niri-link-router",
     "nix-index-database": "github:Mic92/nix-index-database",
     "nixpkgs": "github:nixos/nixpkgs/nixos-unstable",
@@ -80,13 +80,13 @@
     "public": true
   },
   "niri-autoselect-portal": {
-    "type": "git",
-    "url": "https://codeberg.org/debugloop/niri-autoselect-portal.git",
-    "ref": "refs/heads/main",
+    "type": "github",
+    "owner": "debugloop",
+    "repo": "niri-autoselect-portal",
     "rev": "3f76d286041aa25b14feb29b5a5570c0e8b40594",
     "narHash": "sha256-KP9NEPojdjV1XwGatplmPHOuUuv1+8cBCgqkaZ+yB4c=",
     "lastModified": 1791442942,
-    "revCount": 12
+    "public": true
   },
   "niri-firefox-router": {
     "type": "github",
